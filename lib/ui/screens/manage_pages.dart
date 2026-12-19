@@ -295,8 +295,6 @@ class _ProjectsPageState extends State<ProjectsPage> {
           ..sort(
             (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
           );
-    final currency = widget.store.organization?.currency ?? 'EUR';
-
     return Column(
       children: [
         SolidPageTopBar(
@@ -430,8 +428,8 @@ class _ProjectsPageState extends State<ProjectsPage> {
                     columns: [
                       const _TableColumn.flex('Name', flex: 3),
                       const _TableColumn.fixed('Client', width: 170),
-                      const _TableColumn.fixed('Spent time', width: 150),
-                      const _TableColumn.fixed('Billable rate', width: 150),
+                      const _TableColumn.fixed('Total Time', width: 150),
+                      const _TableColumn.fixed('Billable Rate', width: 150),
                       const _TableColumn.fixed('Status', width: 130),
                       const _TableColumn.fixed('Visibility', width: 130),
                       const _TableColumn.fixed('', width: 80),
@@ -525,7 +523,10 @@ class _ProjectsPageState extends State<ProjectsPage> {
                                   ? project.isBillable
                                         ? 'Default Rate'
                                         : '--'
-                                  : '${formatMoney(project.billableRate!, currency)} / h',
+                                  : formatOrganizationMoney(
+                                      project.billableRate!,
+                                      widget.store.organization,
+                                    ),
                               style: TextStyle(
                                 color: project.isBillable
                                     ? p.textPrimary
@@ -1425,15 +1426,14 @@ Future<_ProjectDraft?> _showProjectDialog(
                             decimal: true,
                           ),
                           decoration: InputDecoration(
-                            labelText: 'Hourly rate',
+                            labelText: 'Billable Rate',
                             prefixText:
-                                '${store.organization?.currencySymbol ?? '€'} ',
-                            suffixText: '/ hour',
+                                '${store.organization?.currency ?? 'EUR'} ',
                           ),
                         ),
                         const SizedBox(height: 12),
                         _DialogToggle(
-                          label: 'Billable',
+                          label: 'Billable Default',
                           value: billable,
                           onChanged: (value) =>
                               setDialogState(() => billable = value),

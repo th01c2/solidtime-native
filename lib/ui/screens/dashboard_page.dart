@@ -744,7 +744,6 @@ class _ThisWeekOverview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final summary = store.report(start: weekStart, end: endOfDay(today));
-    final currency = store.organization?.currency ?? 'EUR';
     final left = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -755,11 +754,7 @@ class _ThisWeekOverview extends StatelessWidget {
         const SizedBox(height: 18),
         _WeeklyBarChart(weekEntries: weekEntries, weekStart: weekStart),
         const SizedBox(height: 24),
-        _ThisWeekTable(
-          store: store,
-          weekEntries: weekEntries,
-          currency: currency,
-        ),
+        _ThisWeekTable(store: store, weekEntries: weekEntries),
       ],
     );
     final right = Column(
@@ -777,7 +772,7 @@ class _ThisWeekOverview extends StatelessWidget {
         const SizedBox(height: 24),
         MetricCard(
           label: 'Billable Amount',
-          value: formatMoney(summary.costCents, currency),
+          value: formatOrganizationMoney(summary.costCents, store.organization),
         ),
         const SizedBox(height: 24),
         _ProjectsDonut(store: store, weekEntries: weekEntries),
@@ -843,13 +838,15 @@ class _BarChartSurface extends StatelessWidget {
       children: [
         SizedBox(
           height: 230,
-          child: CustomPaint(
-            painter: _BarChartPainter(
-              values: values.map((value) => value.toDouble()).toList(),
-              color: p.chart,
-              gridColor: p.cardBorder,
+          child: RepaintBoundary(
+            child: CustomPaint(
+              painter: _BarChartPainter(
+                values: values.map((value) => value.toDouble()).toList(),
+                color: p.chart,
+                gridColor: p.cardBorder,
+              ),
+              child: const SizedBox.expand(),
             ),
-            child: const SizedBox.expand(),
           ),
         ),
         const SizedBox(height: 24),
@@ -969,15 +966,10 @@ int _dashboardWeekNumber(DateTime date) {
 }
 
 class _ThisWeekTable extends StatefulWidget {
-  const _ThisWeekTable({
-    required this.store,
-    required this.weekEntries,
-    required this.currency,
-  });
+  const _ThisWeekTable({required this.store, required this.weekEntries});
 
   final AppStore store;
   final List<TimeEntryModel> weekEntries;
-  final String currency;
 
   @override
   State<_ThisWeekTable> createState() => _ThisWeekTableState();
@@ -1092,7 +1084,10 @@ class _ThisWeekTableState extends State<_ThisWeekTable> {
                 duration: formatReportingDuration(row.seconds),
                 cost: row.cost == 0
                     ? '--'
-                    : formatMoney(row.cost, widget.currency),
+                    : formatOrganizationMoney(
+                        row.cost,
+                        widget.store.organization,
+                      ),
                 childCount: row.children.length,
                 onExpand: row.children.isEmpty
                     ? null
@@ -1116,7 +1111,10 @@ class _ThisWeekTableState extends State<_ThisWeekTable> {
                           duration: formatReportingDuration(child.seconds),
                           cost: child.cost == 0
                               ? '--'
-                              : formatMoney(child.cost, widget.currency),
+                              : formatOrganizationMoney(
+                                  child.cost,
+                                  widget.store.organization,
+                                ),
                           indent: true,
                         ),
                     ],
@@ -1130,7 +1128,10 @@ class _ThisWeekTableState extends State<_ThisWeekTable> {
               duration: formatReportingDuration(totalSeconds),
               cost: totalCost == 0
                   ? '--'
-                  : formatMoney(totalCost, widget.currency),
+                  : formatOrganizationMoney(
+                      totalCost,
+                      widget.store.organization,
+                    ),
               total: true,
             ),
         ],
@@ -1458,7 +1459,9 @@ class _ProjectsDonut extends StatelessWidget {
             child: Stack(
               children: [
                 Positioned.fill(
-                  child: CustomPaint(painter: _DonutPainter(values: slices)),
+                  child: RepaintBoundary(
+                    child: CustomPaint(painter: _DonutPainter(values: slices)),
+                  ),
                 ),
                 Positioned(
                   top: 255,

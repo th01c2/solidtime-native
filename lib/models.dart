@@ -31,7 +31,9 @@ class Organization {
     required this.name,
     required this.currency,
     this.billableRate,
-    this.currencySymbol = '€',
+    this.currencySymbol = '',
+    this.currencyFormat = 'iso-code-after-with-space',
+    this.numberFormat = 'point-comma',
     this.dateFormat = 'hyphen-separated-yyyy-mm-dd',
     this.breaksEnabled = false,
     this.preventOverlappingTimeEntries = false,
@@ -43,29 +45,42 @@ class Organization {
   final String currency;
   final int? billableRate;
   final String currencySymbol;
+  final String currencyFormat;
+  final String numberFormat;
   final String dateFormat;
   final bool breaksEnabled;
   final bool preventOverlappingTimeEntries;
   final bool canUseBillableRates;
 
-  factory Organization.fromJson(Map<String, dynamic> json) => Organization(
-    id: json['id'] as String,
-    name: json['name'] as String? ?? '',
-    currency: json['currency'] as String? ?? 'EUR',
-    billableRate: _intOrNull(json['billable_rate']),
-    currencySymbol: json['currency_symbol'] as String? ?? '€',
-    dateFormat: json['date_format'] as String? ?? 'hyphen-separated-yyyy-mm-dd',
-    breaksEnabled: json['breaks_enabled'] as bool? ?? false,
-    preventOverlappingTimeEntries:
-        json['prevent_overlapping_time_entries'] as bool? ?? false,
-    canUseBillableRates: json['can_use_billable_rates'] as bool? ?? true,
-  );
+  factory Organization.fromJson(Map<String, dynamic> json) {
+    final currency = json['currency'] as String? ?? 'EUR';
+    return Organization(
+      id: json['id'] as String,
+      name: json['name'] as String? ?? '',
+      currency: currency,
+      billableRate: _intOrNull(json['billable_rate']),
+      currencySymbol:
+          json['currency_symbol'] as String? ??
+          _fallbackCurrencySymbol(currency),
+      currencyFormat:
+          json['currency_format'] as String? ?? 'iso-code-after-with-space',
+      numberFormat: json['number_format'] as String? ?? 'point-comma',
+      dateFormat:
+          json['date_format'] as String? ?? 'hyphen-separated-yyyy-mm-dd',
+      breaksEnabled: json['breaks_enabled'] as bool? ?? false,
+      preventOverlappingTimeEntries:
+          json['prevent_overlapping_time_entries'] as bool? ?? false,
+      canUseBillableRates: json['can_use_billable_rates'] as bool? ?? true,
+    );
+  }
 
   Organization copyWith({
     String? name,
     String? currency,
     int? billableRate,
     String? currencySymbol,
+    String? currencyFormat,
+    String? numberFormat,
     String? dateFormat,
     bool? breaksEnabled,
     bool? preventOverlappingTimeEntries,
@@ -77,6 +92,8 @@ class Organization {
       currency: currency ?? this.currency,
       billableRate: billableRate ?? this.billableRate,
       currencySymbol: currencySymbol ?? this.currencySymbol,
+      currencyFormat: currencyFormat ?? this.currencyFormat,
+      numberFormat: numberFormat ?? this.numberFormat,
       dateFormat: dateFormat ?? this.dateFormat,
       breaksEnabled: breaksEnabled ?? this.breaksEnabled,
       preventOverlappingTimeEntries:
@@ -85,6 +102,14 @@ class Organization {
     );
   }
 }
+
+String _fallbackCurrencySymbol(String currency) => switch (currency) {
+  'EUR' => '€',
+  'USD' => r'$',
+  'GBP' => '£',
+  'RON' => 'lei',
+  _ => currency,
+};
 
 class Membership {
   const Membership({

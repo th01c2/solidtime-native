@@ -111,12 +111,19 @@ class _TimePageState extends State<TimePage> {
     final groupedDays = [
       for (final key in dayKeys) _DayEntries.fromEntries(byDay[key]!),
     ];
+    final rows = <Object>[];
+    for (final day in groupedDays) {
+      rows.add(day);
+      rows.addAll(day.groups);
+    }
 
-    return SingleChildScrollView(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          MainContainer(
+    return CustomScrollView(
+      physics: const ClampingScrollPhysics(
+        parent: AlwaysScrollableScrollPhysics(),
+      ),
+      slivers: [
+        SliverToBoxAdapter(
+          child: MainContainer(
             child: Padding(
               padding: EdgeInsets.only(
                 top: large ? 32 : 20,
@@ -125,44 +132,55 @@ class _TimePageState extends State<TimePage> {
               child: SolidTimeTracker(store: store),
             ),
           ),
-          if (_selectedIds.isNotEmpty)
-            _MassActionBar(
+        ),
+        if (_selectedIds.isNotEmpty)
+          SliverToBoxAdapter(
+            child: _MassActionBar(
               count: _selectedIds.length,
               busy: _deleting,
               onClear: () => setState(_selectedIds.clear),
               onDelete: () => _deleteSelected(entries),
             ),
-          if (groupedDays.isEmpty)
-            EmptyState(
+          ),
+        if (groupedDays.isEmpty)
+          const SliverFillRemaining(
+            hasScrollBody: false,
+            child: EmptyState(
               icon: Icons.access_time_filled,
               title: 'No time entries found',
               message: 'Create your first time entry now!',
-            )
-          else
-            for (final day in groupedDays) ...[
-              _DayHeading(
-                day: day.day,
-                workSeconds: day.workSeconds,
-                breakSeconds: day.breakSeconds,
-                selected:
-                    day.groups.isNotEmpty &&
-                    day.entries.every(
-                      (entry) => _selectedIds.contains(entry.id),
-                    ),
-                onSelected: (value) {
-                  setState(() {
-                    for (final entry in day.entries) {
-                      if (value) {
-                        _selectedIds.add(entry.id);
-                      } else {
-                        _selectedIds.remove(entry.id);
-                      }
-                    }
-                  });
-                },
-              ),
-              for (final group in day.groups)
-                _TimeEntryRow(
+            ),
+          )
+        else
+          SliverList(
+            delegate: SliverChildBuilderDelegate(
+              (context, index) {
+                final item = rows[index];
+                if (item is _DayEntries) {
+                  return _DayHeading(
+                    day: item.day,
+                    workSeconds: item.workSeconds,
+                    breakSeconds: item.breakSeconds,
+                    selected:
+                        item.groups.isNotEmpty &&
+                        item.entries.every(
+                          (entry) => _selectedIds.contains(entry.id),
+                        ),
+                    onSelected: (value) {
+                      setState(() {
+                        for (final entry in item.entries) {
+                          if (value) {
+                            _selectedIds.add(entry.id);
+                          } else {
+                            _selectedIds.remove(entry.id);
+                          }
+                        }
+                      });
+                    },
+                  );
+                }
+                final group = item as _DayEntryGroup;
+                return _TimeEntryRow(
                   store: store,
                   group: group,
                   selected: group.entries.every(
@@ -180,10 +198,16 @@ class _TimePageState extends State<TimePage> {
                   onDelete: group.entries.length == 1
                       ? () => _deleteEntry(group.entries.first)
                       : () => _deleteEntries(group.entries),
-                ),
-            ],
-          if (entries.isNotEmpty)
-            Padding(
+                );
+              },
+              childCount: rows.length,
+              addAutomaticKeepAlives: false,
+              addRepaintBoundaries: true,
+            ),
+          ),
+        if (entries.isNotEmpty)
+          SliverToBoxAdapter(
+            child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 20),
               child: Text(
                 'All time entries are loaded!',
@@ -191,8 +215,8 @@ class _TimePageState extends State<TimePage> {
                 style: TextStyle(color: p.textTertiary, fontSize: 13),
               ),
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 }

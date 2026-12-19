@@ -1,5 +1,7 @@
 import 'package:intl/intl.dart';
 
+import '../models.dart';
+
 String formatDuration(int seconds) {
   final safe = seconds < 0 ? 0 : seconds;
   final hours = safe ~/ 3600;
@@ -33,22 +35,67 @@ String formatReportingDuration(int seconds) {
 String formatHoursDecimal(int seconds) =>
     (seconds / 3600).toStringAsFixed(seconds % 3600 == 0 ? 0 : 2);
 
-String formatMoney(int cents, String currency) {
-  final value = cents / 100;
-  final symbol = switch (currency) {
-    'EUR' => '€',
-    'USD' => r'$',
-    'GBP' => '£',
-    'RON' => 'lei ',
-    _ => '$currency ',
+String formatConfiguredNumber(double value, String numberFormat) {
+  final parts = value.toStringAsFixed(2).split('.');
+  final whole = parts.first;
+  final decimals = parts.last;
+
+  String grouped(String separator) =>
+      whole.replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => separator);
+
+  return switch (numberFormat) {
+    'point-comma' => '${grouped('.')},$decimals',
+    'comma-point' => '${grouped(',')}.$decimals',
+    'space-comma' => '${grouped(' ')},$decimals',
+    'space-point' => '${grouped(' ')}.$decimals',
+    'apostrophe-point' => "${grouped("'")}.$decimals",
+    _ => value.toString(),
   };
-  final formatted = NumberFormat.currency(
-    locale: 'en_US',
-    symbol: symbol,
-    decimalDigits: value == value.roundToDouble() ? 0 : 2,
-  ).format(value);
-  return formatted;
 }
+
+String formatMoney(
+  int cents,
+  String currency, {
+  String? currencyFormat,
+  String? currencySymbol,
+  String? numberFormat,
+}) {
+  final code = currency.trim().isEmpty ? 'EUR' : currency.trim();
+  final symbol = currencySymbol?.trim().isNotEmpty == true
+      ? currencySymbol!.trim()
+      : _fallbackCurrencySymbol(code);
+  final amount = formatConfiguredNumber(
+    cents / 100,
+    numberFormat ?? 'point-comma',
+  );
+  return switch (currencyFormat ?? 'iso-code-after-with-space') {
+    'iso-code-before-with-space' => '$code $amount',
+    'iso-code-after-with-space' => '$amount $code',
+    'symbol-before' => '$symbol$amount',
+    'symbol-after' => '$amount$symbol',
+    'symbol-before-with-space' => '$symbol $amount',
+    'symbol-after-with-space' => '$amount $symbol',
+    _ => '$amount $code',
+  };
+}
+
+String formatOrganizationMoney(int cents, Organization? organization) {
+  return formatMoney(
+    cents,
+    organization?.currency ?? 'EUR',
+    currencyFormat: organization?.currencyFormat,
+    currencySymbol: organization?.currencySymbol,
+    numberFormat: organization?.numberFormat,
+  );
+}
+
+String _fallbackCurrencySymbol(String currency) => switch (currency) {
+  'EUR' => '€',
+  'USD' => r'$',
+  'GBP' => '£',
+  'RON' => 'lei',
+  _ => currency,
+};
 
 String formatClock(DateTime dateTime, {bool use24Hour = true}) => DateFormat(
   use24Hour ? 'HH:mm' : 'h:mm a',

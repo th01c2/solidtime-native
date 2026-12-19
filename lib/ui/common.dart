@@ -7,15 +7,20 @@ import '../core/formatters.dart';
 import '../models.dart';
 import '../store.dart';
 
-class AppScope extends InheritedNotifier<AppStore> {
-  const AppScope({super.key, required AppStore store, required super.child})
-    : super(notifier: store);
+class AppScope extends InheritedWidget {
+  const AppScope({super.key, required this.store, required super.child});
+
+  final AppStore store;
 
   static AppStore of(BuildContext context) {
-    final scope = context.dependOnInheritedWidgetOfExactType<AppScope>();
+    final scope = context.getInheritedWidgetOfExactType<AppScope>();
     assert(scope != null, 'AppScope is missing above this context.');
-    return scope!.notifier!;
+    return scope!.store;
   }
+
+  @override
+  bool updateShouldNotify(covariant AppScope oldWidget) =>
+      store != oldWidget.store;
 }
 
 String destinationTitle(AppDestination destination) => switch (destination) {
@@ -96,9 +101,11 @@ class AppShell extends StatelessWidget {
               children: [
                 SizedBox(
                   width: 230,
-                  child: SolidSidebar(
-                    store: store,
-                    onNavigate: store.selectDestination,
+                  child: RepaintBoundary(
+                    child: SolidSidebar(
+                      store: store,
+                      onNavigate: store.selectDestination,
+                    ),
                   ),
                 ),
                 Expanded(
@@ -700,47 +707,64 @@ class _ReportingNavigationState extends State<_ReportingNavigation> {
           title: 'Reporting',
           icon: destinationIcon(AppDestination.reporting),
           active: current && !_expanded,
-          trailing: Icon(
-            _expanded ? Icons.expand_more_rounded : Icons.chevron_right_rounded,
-            size: 18,
-            color: p.textSecondary,
+          trailing: AnimatedRotation(
+            turns: _expanded ? 0 : -0.25,
+            duration: const Duration(milliseconds: 160),
+            curve: Curves.easeOutCubic,
+            child: Icon(
+              Icons.expand_more_rounded,
+              size: 18,
+              color: p.textSecondary,
+            ),
           ),
           onTap: () => setState(() => _expanded = !_expanded),
         ),
-        if (_expanded)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(28, 2, 0, 2),
-            child: Container(
-              padding: const EdgeInsets.only(left: 12),
-              decoration: BoxDecoration(
-                border: Border(left: BorderSide(color: p.cardBorder)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _SidebarSubItem(
-                    title: 'Overview',
-                    active: widget.destination == AppDestination.reporting,
-                    onTap: () => widget.onNavigate(AppDestination.reporting),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 170),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          clipBehavior: Clip.hardEdge,
+          child: _expanded
+              ? Padding(
+                  padding: const EdgeInsets.fromLTRB(28, 2, 0, 2),
+                  child: Container(
+                    padding: const EdgeInsets.only(left: 12),
+                    decoration: BoxDecoration(
+                      border: Border(left: BorderSide(color: p.cardBorder)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _SidebarSubItem(
+                          title: 'Overview',
+                          active:
+                              widget.destination == AppDestination.reporting,
+                          onTap: () =>
+                              widget.onNavigate(AppDestination.reporting),
+                        ),
+                        _SidebarSubItem(
+                          title: 'Detailed',
+                          active:
+                              widget.destination ==
+                              AppDestination.reportingDetailed,
+                          onTap: () => widget.onNavigate(
+                            AppDestination.reportingDetailed,
+                          ),
+                        ),
+                        _SidebarSubItem(
+                          title: 'Shared',
+                          active:
+                              widget.destination ==
+                              AppDestination.reportingShared,
+                          onTap: () =>
+                              widget.onNavigate(AppDestination.reportingShared),
+                        ),
+                      ],
+                    ),
                   ),
-                  _SidebarSubItem(
-                    title: 'Detailed',
-                    active:
-                        widget.destination == AppDestination.reportingDetailed,
-                    onTap: () =>
-                        widget.onNavigate(AppDestination.reportingDetailed),
-                  ),
-                  _SidebarSubItem(
-                    title: 'Shared',
-                    active:
-                        widget.destination == AppDestination.reportingShared,
-                    onTap: () =>
-                        widget.onNavigate(AppDestination.reportingShared),
-                  ),
-                ],
-              ),
-            ),
-          ),
+                )
+              : const SizedBox.shrink(),
+        ),
       ],
     );
   }
@@ -788,39 +812,48 @@ class _SidebarItem extends StatelessWidget {
     final p = SolidPalette.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 1),
-      child: Material(
-        color: active ? p.tertiary : Colors.transparent,
-        borderRadius: BorderRadius.circular(6),
-        child: InkWell(
-          onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 130),
+        curve: Curves.easeOutCubic,
+        decoration: BoxDecoration(
+          color: active ? p.tertiary : Colors.transparent,
           borderRadius: BorderRadius.circular(6),
-          hoverColor: p.tertiary.withValues(alpha: 0.76),
-          child: SizedBox(
-            height: 28,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Row(
-                children: [
-                  Icon(
-                    icon,
-                    size: 16,
-                    color: active ? p.textTertiary : p.textQuaternary,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: active ? p.textPrimary : p.textSecondary,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: BorderRadius.circular(6),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(6),
+            hoverColor: p.tertiary.withValues(alpha: 0.76),
+            child: SizedBox(
+              height: 28,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(
+                  children: [
+                    Icon(
+                      icon,
+                      size: 16,
+                      color: active ? p.textTertiary : p.textQuaternary,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: active ? p.textPrimary : p.textSecondary,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ),
-                  ),
-                  trailing ?? const SizedBox.shrink(),
-                ],
+                    trailing ?? const SizedBox.shrink(),
+                  ],
+                ),
               ),
             ),
           ),
@@ -844,25 +877,34 @@ class _SidebarSubItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = SolidPalette.of(context);
-    return Material(
-      color: active ? p.tertiary : Colors.transparent,
-      borderRadius: BorderRadius.circular(6),
-      child: InkWell(
-        onTap: onTap,
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 130),
+      curve: Curves.easeOutCubic,
+      decoration: BoxDecoration(
+        color: active ? p.tertiary : Colors.transparent,
         borderRadius: BorderRadius.circular(6),
-        hoverColor: p.tertiary.withValues(alpha: 0.76),
-        child: SizedBox(
-          height: 26,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                title,
-                style: TextStyle(
-                  color: active ? p.textPrimary : p.textSecondary,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: BorderRadius.circular(6),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(6),
+          hoverColor: p.tertiary.withValues(alpha: 0.76),
+          child: SizedBox(
+            height: 26,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    color: active ? p.textPrimary : p.textSecondary,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
             ),
@@ -1251,24 +1293,33 @@ class SolidTabItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = SolidPalette.of(context);
-    return Material(
-      color: active ? p.card : Colors.transparent,
-      shape: RoundedRectangleBorder(
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 130),
+      curve: Curves.easeOutCubic,
+      decoration: BoxDecoration(
+        color: active ? p.card : Colors.transparent,
         borderRadius: BorderRadius.circular(6),
-        side: BorderSide(color: active ? p.inputBorder : p.cardBorder),
+        border: Border.all(color: active ? p.inputBorder : p.cardBorder),
       ),
-      child: InkWell(
+      child: Material(
+        type: MaterialType.transparency,
         borderRadius: BorderRadius.circular(6),
-        onTap: onTap,
-        hoverColor: p.tertiary,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          child: Text(
-            label,
-            style: TextStyle(
-              color: active ? p.textPrimary : p.textTertiary,
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(6),
+          onTap: onTap,
+          hoverColor: p.tertiary,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: AnimatedDefaultTextStyle(
+              duration: const Duration(milliseconds: 130),
+              curve: Curves.easeOutCubic,
+              style: TextStyle(
+                color: active ? p.textPrimary : p.textTertiary,
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+              ),
+              child: Text(label),
             ),
           ),
         ),
@@ -2021,11 +2072,7 @@ class SolidCheckbox extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = SolidPalette.of(context);
     return Material(
-      color: value ? p.accent : Colors.transparent,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(4),
-        side: BorderSide(color: value ? p.accent : p.inputBorder),
-      ),
+      type: MaterialType.transparency,
       child: InkWell(
         customBorder: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(4),
@@ -2033,15 +2080,34 @@ class SolidCheckbox extends StatelessWidget {
         onTap: () => onChanged(!value),
         child: SizedBox.square(
           dimension: 16,
-          child: value
-              ? Icon(
-                  Icons.check_rounded,
-                  size: 13,
-                  color: Theme.of(context).brightness == Brightness.dark
-                      ? const Color(0xFF0F0F0F)
-                      : Colors.white,
-                )
-              : null,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 110),
+            curve: Curves.easeOutCubic,
+            decoration: BoxDecoration(
+              color: value ? p.accent : Colors.transparent,
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(color: value ? p.accent : p.inputBorder),
+            ),
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 100),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, animation) => ScaleTransition(
+                scale: animation,
+                child: FadeTransition(opacity: animation, child: child),
+              ),
+              child: value
+                  ? Icon(
+                      Icons.check_rounded,
+                      key: const ValueKey('checked'),
+                      size: 13,
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? const Color(0xFF0F0F0F)
+                          : Colors.white,
+                    )
+                  : const SizedBox.shrink(key: ValueKey('unchecked')),
+            ),
+          ),
         ),
       ),
     );

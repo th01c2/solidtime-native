@@ -99,6 +99,34 @@ class _DestinationView extends StatelessWidget {
       AppDestination.importExport => ImportExportPage(store: store),
       AppDestination.settings => SettingsPage(store: store),
     };
-    return KeyedSubtree(key: ValueKey(store.destination), child: page);
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 180),
+      reverseDuration: const Duration(milliseconds: 120),
+      switchInCurve: const Cubic(0.2, 0, 0, 1),
+      switchOutCurve: const Cubic(0.4, 0, 1, 1),
+      layoutBuilder: (currentChild, previousChildren) => Stack(
+        alignment: Alignment.topLeft,
+        fit: StackFit.expand,
+        children: [...previousChildren, ?currentChild],
+      ),
+      transitionBuilder: (child, animation) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: const Cubic(0.2, 0, 0, 1),
+          reverseCurve: const Cubic(0.4, 0, 1, 1),
+        );
+        return FadeTransition(
+          opacity: curved,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 0.012),
+              end: Offset.zero,
+            ).animate(curved),
+            child: child,
+          ),
+        );
+      },
+      child: RepaintBoundary(key: ValueKey(store.destination), child: page),
+    );
   }
 }

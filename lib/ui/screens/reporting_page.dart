@@ -72,7 +72,7 @@ class _ReportingPageState extends State<ReportingPage> {
   }
 
   void _selectTab(ReportingTab value) {
-    setState(() => _tab = value);
+    _tab = value;
     final destination = switch (value) {
       ReportingTab.overview => AppDestination.reporting,
       ReportingTab.detailed => AppDestination.reportingDetailed,
@@ -1788,8 +1788,6 @@ class _ReportingOverview extends StatelessWidget {
       durationForEntry,
       costForEntry,
     );
-    final currency = store.organization?.currency ?? 'EUR';
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1835,7 +1833,7 @@ class _ReportingOverview extends StatelessWidget {
                   items: projects,
                   totalSeconds: summary.totalSeconds,
                   totalCost: summary.costCents,
-                  currency: currency,
+                  organization: store.organization,
                   group: group,
                   subGroup: subGroup,
                   onGroupChanged: onGroupChanged,
@@ -1962,13 +1960,15 @@ class _ReportingChart extends StatelessWidget {
           children: [
             SizedBox(
               height: 250,
-              child: CustomPaint(
-                painter: _ReportingBarPainter(
-                  values: values,
-                  accent: p.chart,
-                  grid: p.borderTertiary,
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  painter: _ReportingBarPainter(
+                    values: values,
+                    accent: p.chart,
+                    grid: p.borderTertiary,
+                  ),
+                  child: const SizedBox.expand(),
                 ),
-                child: const SizedBox.expand(),
               ),
             ),
             const SizedBox(height: 14),
@@ -2245,7 +2245,7 @@ class _GroupedReportTable extends StatefulWidget {
     required this.items,
     required this.totalSeconds,
     required this.totalCost,
-    required this.currency,
+    required this.organization,
     required this.group,
     required this.subGroup,
     required this.onGroupChanged,
@@ -2255,7 +2255,7 @@ class _GroupedReportTable extends StatefulWidget {
   final List<_ProjectReportItem> items;
   final int totalSeconds;
   final int totalCost;
-  final String currency;
+  final Organization? organization;
   final String group;
   final String subGroup;
   final ValueChanged<String> onGroupChanged;
@@ -2344,7 +2344,7 @@ class _GroupedReportTableState extends State<_GroupedReportTable> {
                 duration: formatReportingDuration(item.seconds),
                 cost: item.cost == 0
                     ? '--'
-                    : formatMoney(item.cost, widget.currency),
+                    : formatOrganizationMoney(item.cost, widget.organization),
               ),
               if (_expanded.contains(item.key) && item.children.isNotEmpty)
                 ColoredBox(
@@ -2359,7 +2359,10 @@ class _GroupedReportTableState extends State<_GroupedReportTable> {
                           duration: formatReportingDuration(child.seconds),
                           cost: child.cost == 0
                               ? '--'
-                              : formatMoney(child.cost, widget.currency),
+                              : formatOrganizationMoney(
+                                  child.cost,
+                                  widget.organization,
+                                ),
                         ),
                     ],
                   ),
@@ -2372,7 +2375,10 @@ class _GroupedReportTableState extends State<_GroupedReportTable> {
               duration: formatReportingDuration(widget.totalSeconds),
               cost: widget.totalCost == 0
                   ? '--'
-                  : formatMoney(widget.totalCost, widget.currency),
+                  : formatOrganizationMoney(
+                      widget.totalCost,
+                      widget.organization,
+                    ),
               total: true,
             ),
         ],
@@ -2582,7 +2588,9 @@ class _ReportingPie extends StatelessWidget {
             child: Stack(
               children: [
                 Positioned.fill(
-                  child: CustomPaint(painter: _PiePainter(items: items)),
+                  child: RepaintBoundary(
+                    child: CustomPaint(painter: _PiePainter(items: items)),
+                  ),
                 ),
                 Positioned(
                   top: 255,

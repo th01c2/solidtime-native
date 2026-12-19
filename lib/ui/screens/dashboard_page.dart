@@ -1467,34 +1467,41 @@ class _ProjectsDonut extends StatelessWidget {
                   top: 255,
                   left: 0,
                   right: 0,
-                  child: Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 10,
-                    runSpacing: 5,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      for (final slice in slices)
+                      for (var i = 0; i < slices.length; i++) ...[
+                        if (i > 0) const SizedBox(height: 5),
                         Row(
-                          mainAxisSize: MainAxisSize.min,
                           children: [
                             Container(
                               width: 25,
                               height: 14,
                               decoration: BoxDecoration(
-                                color: slice.color.withValues(alpha: 0.7333),
+                                color: slices[i].color.withValues(
+                                  alpha: 0.7333,
+                                ),
                                 borderRadius: BorderRadius.circular(3.5),
                               ),
                             ),
                             const SizedBox(width: 5),
-                            Text(
-                              slice.name,
-                              style: TextStyle(
-                                color: p.textSecondary,
-                                fontSize: 12,
-                                height: 14 / 12,
+                            Expanded(
+                              child: Text(
+                                slices[i].name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.left,
+                                style: TextStyle(
+                                  color: p.textSecondary,
+                                  fontSize: 12,
+                                  height: 14 / 12,
+                                ),
                               ),
                             ),
                           ],
                         ),
+                      ],
                     ],
                   ),
                 ),

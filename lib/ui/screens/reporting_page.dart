@@ -2596,37 +2596,42 @@ class _ReportingPie extends StatelessWidget {
                   top: 255,
                   left: 0,
                   right: 0,
-                  child: Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 10,
-                    runSpacing: 5,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      for (final item in items)
+                      for (var i = 0; i < items.length; i++) ...[
+                        if (i > 0) const SizedBox(height: 5),
                         Row(
-                          mainAxisSize: MainAxisSize.min,
                           children: [
                             Container(
                               width: 25,
                               height: 14,
                               decoration: BoxDecoration(
                                 color: _hexColor(
-                                  item.color,
+                                  items[i].color,
                                   fallback: p.accent,
                                 ).withValues(alpha: 0.7333),
                                 borderRadius: BorderRadius.circular(3.5),
                               ),
                             ),
                             const SizedBox(width: 5),
-                            Text(
-                              item.name,
-                              style: TextStyle(
-                                color: p.textSecondary,
-                                fontSize: 12,
-                                height: 14 / 12,
+                            Expanded(
+                              child: Text(
+                                items[i].name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.left,
+                                style: TextStyle(
+                                  color: p.textSecondary,
+                                  fontSize: 12,
+                                  height: 14 / 12,
+                                ),
                               ),
                             ),
                           ],
                         ),
+                      ],
                     ],
                   ),
                 ),

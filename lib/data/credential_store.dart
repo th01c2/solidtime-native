@@ -36,6 +36,8 @@ class CredentialStore {
 
   static const _endpointKey = 'instance_endpoint';
   static const _clientIdKey = 'instance_client_id';
+  static const _compiledEndpointKey = 'compiled_instance_endpoint';
+  static const _compiledClientIdKey = 'compiled_instance_client_id';
   static const _themeKey = 'theme_mode';
   static const _organizationKey = 'current_organization';
   static const _accessTokenKey = 'access_token';
@@ -49,11 +51,27 @@ class CredentialStore {
   bool _linuxSecretsLoaded = false;
   bool get _usesLinuxFileStorage => Platform.isLinux;
 
-  Future<String> readEndpoint() async =>
-      (await _preferences.getString(_endpointKey)) ?? buildDefaultEndpoint;
+  Future<String> readEndpoint() async {
+    final compiled = buildDefaultEndpoint.trim().replaceAll(RegExp(r'/+$'), '');
+    final previousCompiled = await _preferences.getString(_compiledEndpointKey);
+    if (previousCompiled != compiled) {
+      await _preferences.setString(_compiledEndpointKey, compiled);
+      await _preferences.setString(_endpointKey, compiled);
+      return compiled;
+    }
+    return (await _preferences.getString(_endpointKey)) ?? compiled;
+  }
 
-  Future<String> readClientId() async =>
-      (await _preferences.getString(_clientIdKey)) ?? buildDefaultClientId;
+  Future<String> readClientId() async {
+    final compiled = buildDefaultClientId.trim();
+    final previousCompiled = await _preferences.getString(_compiledClientIdKey);
+    if (previousCompiled != compiled) {
+      await _preferences.setString(_compiledClientIdKey, compiled);
+      await _preferences.setString(_clientIdKey, compiled);
+      return compiled;
+    }
+    return (await _preferences.getString(_clientIdKey)) ?? compiled;
+  }
 
   Future<String> readThemeMode() async =>
       (await _preferences.getString(_themeKey)) ?? 'system';

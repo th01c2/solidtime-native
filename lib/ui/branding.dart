@@ -1,5 +1,19 @@
 import 'package:material_ui/material_ui.dart';
 
+class SolidtimeMark extends StatelessWidget {
+  const SolidtimeMark({super.key, this.size = 48});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox.square(
+      dimension: size,
+      child: const CustomPaint(painter: _MarkPainter()),
+    );
+  }
+}
+
 /// Solidtime's upstream wordmark from `AuthenticationCardLogo.vue`.
 ///
 /// Keeping the original SVG paths as vectors avoids substituting a different
@@ -21,12 +35,71 @@ class SolidtimeLogo extends StatelessWidget {
       label: 'solidtime',
       image: true,
       child: SizedBox(
-        width: height * 168 / 30,
         height: height,
-        child: CustomPaint(painter: _WordmarkPainter(resolved)),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SolidtimeMark(size: height),
+            SizedBox(width: height * 0.22),
+            SizedBox(
+              width: height * 168 / 30,
+              height: height,
+              child: CustomPaint(painter: _WordmarkPainter(resolved)),
+            ),
+          ],
+        ),
       ),
     );
   }
+}
+
+class _MarkPainter extends CustomPainter {
+  const _MarkPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final scale = size.width / 512;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(112 * scale)),
+      Paint()..color = const Color(0xFF090909),
+    );
+
+    final borderRect = (Offset.zero & size).deflate(25 * scale);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(borderRect, Radius.circular(91 * scale)),
+      Paint()
+        ..color = const Color(0xFF262626)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4 * scale
+        ..isAntiAlias = true,
+    );
+
+    canvas.save();
+    canvas.scale(scale);
+    final mark = Path()
+      ..moveTo(347, 151)
+      ..lineTo(221, 151)
+      ..cubicTo(169, 151, 127, 182, 127, 227)
+      ..cubicTo(127, 274, 168, 297, 226, 302)
+      ..lineTo(289, 305)
+      ..cubicTo(340, 308, 371, 330, 371, 367)
+      ..cubicTo(371, 405, 329, 432, 260, 432)
+      ..lineTo(164, 432);
+    canvas.drawPath(
+      mark,
+      Paint()
+        ..color = const Color(0xFFF4F4F5)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 38
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..isAntiAlias = true,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _MarkPainter oldDelegate) => false;
 }
 
 class _WordmarkPainter extends CustomPainter {

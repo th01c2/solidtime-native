@@ -15,5 +15,6 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.bySemanticsLabel('solidtime'), findsOneWidget);
+    expect(find.byType(SolidtimeMark), findsOneWidget);
   });
 }

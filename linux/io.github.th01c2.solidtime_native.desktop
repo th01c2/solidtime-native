@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Solidtime Native
+Comment=Unofficial native Solidtime client
+Exec=solidtime-native %u
+Icon=solidtime-native
+Terminal=false
+Type=Application
+Categories=Office;ProjectManagement;
+MimeType=x-scheme-handler/solidtime;x-scheme-handler/solidtime-native;
+StartupWMClass=io.github.th01c2.solidtime_native

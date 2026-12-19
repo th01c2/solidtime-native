@@ -225,10 +225,6 @@ class _ReportingPageState extends State<ReportingPage> {
 
   void _applyPreset(String value) {
     final now = DateTime.now();
-    if (value == 'custom') {
-      _pickCustomRange();
-      return;
-    }
     final today = startOfDay(now);
     final endToday = endOfDay(now);
     final bounds = switch (value) {
@@ -252,25 +248,20 @@ class _ReportingPageState extends State<ReportingPage> {
       ),
       'last30' => (today.subtract(const Duration(days: 29)), endToday),
       'last90' => (today.subtract(const Duration(days: 89)), endToday),
+      'last12Months' => (
+        startOfDay(DateTime(now.year, now.month - 12, now.day)),
+        endToday,
+      ),
+      'thisYear' => (DateTime(now.year), endOfDay(DateTime(now.year, 12, 31))),
+      'lastYear' => (
+        DateTime(now.year - 1),
+        endOfDay(DateTime(now.year - 1, 12, 31)),
+      ),
       _ => (_start, _end),
     };
     setState(() {
       _start = bounds.$1;
       _end = bounds.$2;
-    });
-  }
-
-  Future<void> _pickCustomRange() async {
-    final picked = await showDateRangePicker(
-      context: context,
-      firstDate: DateTime(2020),
-      lastDate: DateTime.now().add(const Duration(days: 365)),
-      initialDateRange: DateTimeRange(start: _start, end: _end),
-    );
-    if (picked == null || !mounted) return;
-    setState(() {
-      _start = startOfDay(picked.start);
-      _end = endOfDay(picked.end);
     });
   }
 
@@ -409,6 +400,10 @@ class _ReportingPageState extends State<ReportingPage> {
               onTaskChanged: (value) => setState(() => _taskId = value),
               onTagChanged: (value) => setState(() => _tagId = value),
               onBillableChanged: (value) => setState(() => _billable = value),
+              onRangeChanged: (start, end) => setState(() {
+                _start = startOfDay(start);
+                _end = endOfDay(end);
+              }),
               onRoundingChanged: (enabled, type, minutes) => setState(() {
                 _roundingEnabled = enabled;
                 _roundingType = type;
@@ -584,6 +579,7 @@ class _ReportingFilterBar extends StatelessWidget {
     required this.onTaskChanged,
     required this.onTagChanged,
     required this.onBillableChanged,
+    required this.onRangeChanged,
     required this.onRoundingChanged,
     required this.onPrevious,
     required this.onNext,
@@ -608,6 +604,7 @@ class _ReportingFilterBar extends StatelessWidget {
   final ValueChanged<String?> onTaskChanged;
   final ValueChanged<String?> onTagChanged;
   final ValueChanged<bool?> onBillableChanged;
+  final void Function(DateTime start, DateTime end) onRangeChanged;
   final void Function(bool enabled, String type, int minutes) onRoundingChanged;
   final VoidCallback onPrevious;
   final VoidCallback onNext;
@@ -849,9 +846,12 @@ class _ReportingFilterBar extends StatelessWidget {
             builder: (context, constraints) {
               final range = _DateRangePicker(
                 label: formatRangeLabel(start, end),
+                start: start,
+                end: end,
                 onPrevious: onPrevious,
                 onNext: onNext,
                 onPreset: onPreset,
+                onRangeChanged: onRangeChanged,
               );
               if (constraints.maxWidth < 640) {
                 return Column(
@@ -1078,121 +1078,665 @@ class _RoundingDialogState extends State<_RoundingDialog> {
   }
 }
 
-class _DateRangePicker extends StatelessWidget {
+class _DateRangePicker extends StatefulWidget {
   const _DateRangePicker({
     required this.label,
+    required this.start,
+    required this.end,
     required this.onPrevious,
     required this.onNext,
     required this.onPreset,
+    required this.onRangeChanged,
   });
 
   final String label;
+  final DateTime start;
+  final DateTime end;
   final VoidCallback onPrevious;
   final VoidCallback onNext;
   final ValueChanged<String> onPreset;
+  final void Function(DateTime start, DateTime end) onRangeChanged;
+
+  @override
+  State<_DateRangePicker> createState() => _DateRangePickerState();
+}
+
+class _DateRangePickerState extends State<_DateRangePicker> {
+  final OverlayPortalController _overlay = OverlayPortalController();
+  final GlobalKey _triggerKey = GlobalKey();
+  final GlobalKey _overlayKey = GlobalKey();
+  final Object _tapGroup = Object();
+  bool _open = false;
+
+  void _show() {
+    setState(() => _open = true);
+    _overlay.show();
+  }
+
+  void _hide() {
+    if (!_open) return;
+    setState(() => _open = false);
+    _overlay.hide();
+  }
+
+  void _toggle() {
+    if (_open) {
+      _hide();
+    } else {
+      _show();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = SolidPalette.of(context);
-    return Container(
-      height: 34,
-      decoration: BoxDecoration(
-        color: p.card,
-        border: Border.all(color: p.border),
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SolidIconButton(
-            tooltip: 'Previous',
-            icon: Icons.chevron_left_rounded,
-            size: 32,
-            onPressed: onPrevious,
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final today = startOfDay(DateTime.now());
+    final rangeDays =
+        endOfDay(widget.end).difference(startOfDay(widget.start)).inDays + 1;
+    final nextStart = startOfDay(widget.start.add(Duration(days: rangeDays)));
+    final nextDisabled = nextStart.isAfter(today);
+    return OverlayPortal(
+      controller: _overlay,
+      overlayChildBuilder: (context) {
+        return CustomSingleChildLayout(
+          key: _overlayKey,
+          delegate: _DateRangePopoverLayout(
+            anchorKey: _triggerKey,
+            overlayKey: _overlayKey,
+            gap: 4,
+            viewportPadding: 8,
           ),
-          Container(width: 1, height: 34, color: p.cardBorder),
-          PopupMenuButton<String>(
-            tooltip: 'Choose date range',
-            offset: const Offset(0, 38),
-            onSelected: onPreset,
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'today', height: 34, child: Text('Today')),
-              PopupMenuItem(
-                value: 'thisWeek',
-                height: 34,
-                child: Text('This Week'),
-              ),
-              PopupMenuItem(
-                value: 'lastWeek',
-                height: 34,
-                child: Text('Last Week'),
-              ),
-              PopupMenuItem(
-                value: 'last14',
-                height: 34,
-                child: Text('Last 14 Days'),
-              ),
-              PopupMenuItem(
-                value: 'thisMonth',
-                height: 34,
-                child: Text('This Month'),
-              ),
-              PopupMenuItem(
-                value: 'lastMonth',
-                height: 34,
-                child: Text('Last Month'),
-              ),
-              PopupMenuItem(
-                value: 'last30',
-                height: 34,
-                child: Text('Last 30 Days'),
-              ),
-              PopupMenuItem(
-                value: 'last90',
-                height: 34,
-                child: Text('Last 90 Days'),
-              ),
-              PopupMenuDivider(height: 8),
-              PopupMenuItem(
-                value: 'custom',
-                height: 34,
-                child: Text('Custom range…'),
-              ),
-            ],
-            child: SizedBox(
-              height: 32,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.calendar_today_outlined,
-                      size: 14,
-                      color: p.textTertiary,
-                    ),
-                    const SizedBox(width: 7),
-                    Text(
-                      label,
-                      style: TextStyle(
-                        color: p.textPrimary,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+          child: TapRegion(
+            groupId: _tapGroup,
+            onTapOutside: (_) => _hide(),
+            child: _DateRangePopover(
+              start: widget.start,
+              end: widget.end,
+              onPreset: (value) {
+                widget.onPreset(value);
+                _hide();
+              },
+              onRangeChanged: widget.onRangeChanged,
+            ),
+          ),
+        );
+      },
+      child: Container(
+        height: 32,
+        decoration: BoxDecoration(
+          color: dark ? Colors.transparent : p.card,
+          border: Border.all(color: p.inputBorder),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SolidIconButton(
+              tooltip: 'Previous',
+              icon: Icons.chevron_left_rounded,
+              size: 32,
+              onPressed: widget.onPrevious,
+            ),
+            Container(width: 1, height: 32, color: p.cardBorder),
+            TapRegion(
+              groupId: _tapGroup,
+              child: SizedBox(
+                key: _triggerKey,
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: _toggle,
+                    child: SizedBox(
+                      width: 216,
+                      height: 32,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.calendar_today_outlined,
+                              size: 14,
+                              color: p.textQuaternary,
+                            ),
+                            const SizedBox(width: 7),
+                            Expanded(
+                              child: Text(
+                                widget.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: p.textPrimary,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ],
+                  ),
+                ),
+              ),
+            ),
+            Container(width: 1, height: 32, color: p.cardBorder),
+            Opacity(
+              opacity: nextDisabled ? 0.5 : 1,
+              child: SolidIconButton(
+                tooltip: 'Next',
+                icon: Icons.chevron_right_rounded,
+                size: 32,
+                onPressed: nextDisabled ? null : widget.onNext,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DateRangePopoverLayout extends SingleChildLayoutDelegate {
+  const _DateRangePopoverLayout({
+    required this.anchorKey,
+    required this.overlayKey,
+    required this.gap,
+    required this.viewportPadding,
+  });
+
+  final GlobalKey anchorKey;
+  final GlobalKey overlayKey;
+  final double gap;
+  final double viewportPadding;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
+    return constraints.loosen();
+  }
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    final anchorObject = anchorKey.currentContext?.findRenderObject();
+    final overlayObject = overlayKey.currentContext?.findRenderObject();
+    if (anchorObject is! RenderBox || overlayObject is! RenderBox) {
+      return Offset.zero;
+    }
+    if (!anchorObject.attached || !overlayObject.attached) {
+      return Offset.zero;
+    }
+
+    final anchor = overlayObject.globalToLocal(
+      anchorObject.localToGlobal(Offset.zero),
+    );
+    final desiredX =
+        anchor.dx + anchorObject.size.width / 2 - childSize.width / 2;
+    final desiredY = anchor.dy + anchorObject.size.height + gap;
+    final minX = viewportPadding;
+    final maxX = math.max(minX, size.width - childSize.width - viewportPadding);
+    final minY = viewportPadding;
+    final maxY = math.max(
+      minY,
+      size.height - childSize.height - viewportPadding,
+    );
+    return Offset(
+      desiredX.clamp(minX, maxX).toDouble(),
+      desiredY.clamp(minY, maxY).toDouble(),
+    );
+  }
+
+  @override
+  bool shouldRelayout(covariant _DateRangePopoverLayout oldDelegate) {
+    return anchorKey != oldDelegate.anchorKey ||
+        overlayKey != oldDelegate.overlayKey ||
+        gap != oldDelegate.gap ||
+        viewportPadding != oldDelegate.viewportPadding;
+  }
+}
+
+class _DateRangePopover extends StatefulWidget {
+  const _DateRangePopover({
+    required this.start,
+    required this.end,
+    required this.onPreset,
+    required this.onRangeChanged,
+  });
+
+  final DateTime start;
+  final DateTime end;
+  final ValueChanged<String> onPreset;
+  final void Function(DateTime start, DateTime end) onRangeChanged;
+
+  @override
+  State<_DateRangePopover> createState() => _DateRangePopoverState();
+}
+
+class _DateRangePopoverState extends State<_DateRangePopover> {
+  late DateTime _rangeStart = startOfDay(widget.start);
+  late DateTime _rangeEnd = startOfDay(widget.end);
+  late DateTime _visibleMonth = DateTime(_rangeStart.year, _rangeStart.month);
+  bool _awaitingEnd = false;
+  DateTime? _rangeAnchor;
+
+  @override
+  void didUpdateWidget(covariant _DateRangePopover oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_awaitingEnd &&
+        (startOfDay(oldWidget.start) != startOfDay(widget.start) ||
+            startOfDay(oldWidget.end) != startOfDay(widget.end))) {
+      _rangeStart = startOfDay(widget.start);
+      _rangeEnd = startOfDay(widget.end);
+    }
+  }
+
+  void _select(DateTime date) {
+    final selected = startOfDay(date);
+    if (!_awaitingEnd || _rangeAnchor == null) {
+      setState(() {
+        _rangeStart = selected;
+        _rangeEnd = selected;
+        _rangeAnchor = selected;
+        _awaitingEnd = true;
+      });
+      widget.onRangeChanged(selected, selected);
+      return;
+    }
+    final anchor = _rangeAnchor!;
+    final nextStart = selected.isBefore(anchor) ? selected : anchor;
+    final nextEnd = selected.isBefore(anchor) ? anchor : selected;
+    setState(() {
+      _rangeStart = nextStart;
+      _rangeEnd = nextEnd;
+      _awaitingEnd = false;
+      _rangeAnchor = null;
+    });
+    widget.onRangeChanged(nextStart, nextEnd);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = SolidPalette.of(context);
+    final today = startOfDay(DateTime.now());
+    final currentMonth = DateTime(today.year, today.month);
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final compact = screenWidth < 640;
+    final monthGap = screenWidth >= 640 ? 16.0 : 0.0;
+    return Material(
+      color: p.elevated,
+      elevation: 12,
+      shadowColor: Colors.black.withValues(alpha: 0.45),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(6),
+        side: BorderSide(color: p.border),
+      ),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: math.min(screenWidth - 24, compact ? 340 : 624),
+        ),
+        child: IntrinsicHeight(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _DateRangePresetColumn(
+                compact: compact,
+                onSelected: widget.onPreset,
+              ),
+              Container(width: 1, color: p.cardBorder),
+              SizedBox(
+                width: compact ? 236 : 496,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    compact ? 8 : 20,
+                    12,
+                    compact ? 4 : 12,
+                    12,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        height: 28,
+                        child: Row(
+                          children: [
+                            _CalendarNavButton(
+                              icon: Icons.chevron_left_rounded,
+                              onPressed: () => setState(() {
+                                _visibleMonth = DateTime(
+                                  _visibleMonth.year,
+                                  _visibleMonth.month - 1,
+                                );
+                              }),
+                            ),
+                            Expanded(
+                              child: Text(
+                                '${formatMonthYear(_visibleMonth)} – '
+                                '${formatMonthYear(DateTime(_visibleMonth.year, _visibleMonth.month + 1))}',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: p.textPrimary,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                            _CalendarNavButton(
+                              icon: Icons.chevron_right_rounded,
+                              onPressed: _visibleMonth.isBefore(currentMonth)
+                                  ? () => setState(() {
+                                      _visibleMonth = DateTime(
+                                        _visibleMonth.year,
+                                        _visibleMonth.month + 1,
+                                      );
+                                    })
+                                  : null,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      if (compact)
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _MonthGrid(
+                              month: _visibleMonth,
+                              today: today,
+                              rangeStart: _rangeStart,
+                              rangeEnd: _rangeEnd,
+                              onSelected: _select,
+                            ),
+                            SizedBox(height: monthGap == 0 ? 16 : monthGap),
+                            _MonthGrid(
+                              month: DateTime(
+                                _visibleMonth.year,
+                                _visibleMonth.month + 1,
+                              ),
+                              today: today,
+                              rangeStart: _rangeStart,
+                              rangeEnd: _rangeEnd,
+                              onSelected: _select,
+                            ),
+                          ],
+                        )
+                      else
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _MonthGrid(
+                              month: _visibleMonth,
+                              today: today,
+                              rangeStart: _rangeStart,
+                              rangeEnd: _rangeEnd,
+                              onSelected: _select,
+                            ),
+                            SizedBox(width: monthGap),
+                            _MonthGrid(
+                              month: DateTime(
+                                _visibleMonth.year,
+                                _visibleMonth.month + 1,
+                              ),
+                              today: today,
+                              rangeStart: _rangeStart,
+                              rangeEnd: _rangeEnd,
+                              onSelected: _select,
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DateRangePresetColumn extends StatelessWidget {
+  const _DateRangePresetColumn({
+    required this.onSelected,
+    required this.compact,
+  });
+
+  final ValueChanged<String> onSelected;
+  final bool compact;
+
+  static const presets = <(String, String)>[
+    ('today', 'Today'),
+    ('thisWeek', 'This Week'),
+    ('lastWeek', 'Last Week'),
+    ('last14', 'Last 14 Days'),
+    ('thisMonth', 'This Month'),
+    ('lastMonth', 'Last Month'),
+    ('last30', 'Last 30 Days'),
+    ('last90', 'Last 90 Days'),
+    ('last12Months', 'Last 12 Months'),
+    ('thisYear', 'This Year'),
+    ('lastYear', 'Last Year'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final p = SolidPalette.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < presets.length; i++) ...[
+            if (i > 0) const SizedBox(height: 2),
+            SizedBox(
+              width: compact ? 80 : 108,
+              height: 32,
+              child: TextButton(
+                onPressed: () => onSelected(presets[i].$1),
+                style: TextButton.styleFrom(
+                  alignment: Alignment.centerLeft,
+                  foregroundColor: p.textPrimary,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  textStyle: const TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                child: Text(presets[i].$2),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _CalendarNavButton extends StatelessWidget {
+  const _CalendarNavButton({required this.icon, required this.onPressed});
+
+  final IconData icon;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = SolidPalette.of(context);
+    return Opacity(
+      opacity: onPressed == null ? 0.25 : 0.5,
+      child: Material(
+        color: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(6),
+          side: BorderSide(color: p.inputBorder),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(6),
+          onTap: onPressed,
+          child: SizedBox(
+            width: 28,
+            height: 28,
+            child: Icon(icon, size: 16, color: p.textPrimary),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MonthGrid extends StatelessWidget {
+  const _MonthGrid({
+    required this.month,
+    required this.today,
+    required this.rangeStart,
+    required this.rangeEnd,
+    required this.onSelected,
+  });
+
+  final DateTime month;
+  final DateTime today;
+  final DateTime rangeStart;
+  final DateTime rangeEnd;
+  final ValueChanged<DateTime> onSelected;
+
+  static const weekDays = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+
+  @override
+  Widget build(BuildContext context) {
+    final p = SolidPalette.of(context);
+    final first = DateTime(month.year, month.month);
+    final gridStart = startOfWeek(first);
+    return SizedBox(
+      width: 224,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              for (final day in weekDays)
+                SizedBox(
+                  width: 32,
+                  height: 32,
+                  child: Center(
+                    child: Text(
+                      day,
+                      style: TextStyle(
+                        color: p.textTertiary,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          for (var week = 0; week < 6; week++) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                for (var weekday = 0; weekday < 7; weekday++)
+                  _RangeDayCell(
+                    date: gridStart.add(Duration(days: week * 7 + weekday)),
+                    month: month,
+                    today: today,
+                    rangeStart: rangeStart,
+                    rangeEnd: rangeEnd,
+                    onSelected: onSelected,
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _RangeDayCell extends StatelessWidget {
+  const _RangeDayCell({
+    required this.date,
+    required this.month,
+    required this.today,
+    required this.rangeStart,
+    required this.rangeEnd,
+    required this.onSelected,
+  });
+
+  final DateTime date;
+  final DateTime month;
+  final DateTime today;
+  final DateTime rangeStart;
+  final DateTime rangeEnd;
+  final ValueChanged<DateTime> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = SolidPalette.of(context);
+    final day = startOfDay(date);
+    final disabled = day.isAfter(today);
+    final outside = day.month != month.month || day.year != month.year;
+    final isStart = day == rangeStart;
+    final isEnd = day == rangeEnd;
+    final selected = isStart || isEnd;
+    final inRange = !day.isBefore(rangeStart) && !day.isAfter(rangeEnd);
+    var textColor = isStart || isEnd ? p.textPrimary : p.textSecondary;
+    if (outside) textColor = p.textTertiary;
+    if (disabled) textColor = p.textTertiary;
+    return Container(
+      width: 32,
+      height: 32,
+      decoration: inRange
+          ? BoxDecoration(
+              color: p.tertiary,
+              borderRadius: BorderRadius.only(
+                topLeft: Radius.circular(isStart ? 6 : 0),
+                bottomLeft: Radius.circular(isStart ? 6 : 0),
+                topRight: Radius.circular(isEnd ? 6 : 0),
+                bottomRight: Radius.circular(isEnd ? 6 : 0),
+              ),
+            )
+          : null,
+      child: Material(
+        color: selected ? p.quaternary : Colors.transparent,
+        borderRadius: BorderRadius.circular(6),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(6),
+          onTap: disabled ? null : () => onSelected(day),
+          child: Opacity(
+            opacity: disabled
+                ? 0.5
+                : outside && selected
+                ? 0.3
+                : outside
+                ? 0.5
+                : 1,
+            child: Container(
+              alignment: Alignment.center,
+              decoration: day == today && !selected
+                  ? BoxDecoration(
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: p.tertiary),
+                    )
+                  : null,
+              child: Text(
+                '${day.day}',
+                style: TextStyle(
+                  color: textColor,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w400,
                 ),
               ),
             ),
           ),
-          Container(width: 1, height: 34, color: p.cardBorder),
-          SolidIconButton(
-            tooltip: 'Next',
-            icon: Icons.chevron_right_rounded,
-            size: 32,
-            onPressed: onNext,
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -1937,34 +2481,38 @@ class _ReportingTableRow extends StatelessWidget {
               padding: EdgeInsets.only(left: indent ? 64 : 24),
               child: Row(
                 children: [
-                  if (childCount != null && onExpand != null) ...[
-                    Material(
-                      color: expanded ? p.quaternary : p.secondary,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(4),
-                        side: BorderSide(color: p.cardBorder),
-                      ),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(4),
-                        onTap: onExpand,
-                        child: SizedBox(
-                          width: 28,
-                          height: 28,
-                          child: Center(
-                            child: Text(
-                              '$childCount',
-                              style: TextStyle(
-                                color: p.textPrimary,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w500,
+                  if (!header && !total && !indent)
+                    if (childCount != null && onExpand != null) ...[
+                      Material(
+                        color: expanded ? p.quaternary : p.secondary,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(4),
+                          side: BorderSide(color: p.cardBorder),
+                        ),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(4),
+                          onTap: onExpand,
+                          child: SizedBox(
+                            width: 28,
+                            height: 28,
+                            child: Center(
+                              child: Text(
+                                '$childCount',
+                                style: TextStyle(
+                                  color: p.textPrimary,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w500,
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                  ],
+                      const SizedBox(width: 12),
+                    ] else ...[
+                      const SizedBox(width: 28),
+                      const SizedBox(width: 12),
+                    ],
                   Flexible(
                     child: Text(
                       name,

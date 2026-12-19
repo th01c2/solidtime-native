@@ -7,9 +7,32 @@
 struct _MyApplication {
   GtkApplication parent_instance;
   GtkWindow* window;
+  FlMethodChannel* deep_link_channel;
+  gchar* pending_link;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
+
+static gboolean is_link_argument(const gchar* argument) {
+  g_autofree gchar* scheme = g_uri_parse_scheme(argument);
+  return scheme != nullptr;
+}
+
+static void deep_link_method_call(FlMethodChannel* channel,
+                                  FlMethodCall* method_call,
+                                  gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  const gchar* method = fl_method_call_get_name(method_call);
+  if (g_strcmp0(method, "getInitialLink") == 0) {
+    gchar* link = self->pending_link;
+    self->pending_link = nullptr;
+    g_autoptr(FlValue) result = fl_value_new_string(link != nullptr ? link : "");
+    fl_method_call_respond_success(method_call, result, nullptr);
+    g_free(link);
+    return;
+  }
+  fl_method_call_respond_not_implemented(method_call, nullptr);
+}
 
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
@@ -62,6 +85,15 @@ static void my_application_activate(GApplication* application) {
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
 
+  FlBinaryMessenger* messenger =
+      fl_engine_get_binary_messenger(fl_view_get_engine(view));
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  self->deep_link_channel = fl_method_channel_new(
+      messenger, "io.github.th01c2.solidtime_native/deep_links",
+      FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(
+      self->deep_link_channel, deep_link_method_call, self, nullptr);
+
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
 
@@ -70,6 +102,22 @@ static void my_application_activate(GApplication* application) {
 // already-created window.
 static gint my_application_command_line(
     GApplication* application, GApplicationCommandLine* command_line) {
+  MyApplication* self = MY_APPLICATION(application);
+  gint argc = 0;
+  g_auto(GStrv) argv =
+      g_application_command_line_get_arguments(command_line, &argc);
+
+  if (argc > 1 && is_link_argument(argv[1])) {
+    if (self->deep_link_channel != nullptr) {
+      g_autoptr(FlValue) argument = fl_value_new_string(argv[1]);
+      fl_method_channel_invoke_method(self->deep_link_channel, "link", argument,
+                                      nullptr, nullptr, nullptr);
+    } else {
+      g_free(self->pending_link);
+      self->pending_link = g_strdup(argv[1]);
+    }
+  }
+
   g_application_activate(application);
   return 0;
 }
@@ -94,6 +142,9 @@ static void my_application_shutdown(GApplication* application) {
 
 // Implements GObject::dispose.
 static void my_application_dispose(GObject* object) {
+  MyApplication* self = MY_APPLICATION(object);
+  g_clear_object(&self->deep_link_channel);
+  g_clear_pointer(&self->pending_link, g_free);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 
@@ -114,8 +165,10 @@ MyApplication* my_application_new() {
   // the application to be recognized beyond its binary name.
   g_set_prgname(APPLICATION_ID);
 
-  return MY_APPLICATION(g_object_new(my_application_get_type(),
-                                     "application-id", APPLICATION_ID, "flags",
-                                     G_APPLICATION_HANDLES_COMMAND_LINE,
-                                     nullptr));
+  MyApplication* application =
+      MY_APPLICATION(g_object_new(my_application_get_type(),
+                                  "application-id", APPLICATION_ID, "flags",
+                                  G_APPLICATION_HANDLES_COMMAND_LINE, nullptr));
+  g_application_set_default(G_APPLICATION(application));
+  return application;
 }

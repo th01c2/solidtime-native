@@ -176,7 +176,7 @@ class _TimeEntryEditorDialogState extends State<_TimeEntryEditorDialog> {
                 children: [
                   Text(
                     widget.original == null
-                        ? 'Add time entry'
+                        ? 'Create manual time entry'
                         : 'Edit time entry',
                     style: TextStyle(
                       color: p.textPrimary,
@@ -206,7 +206,7 @@ class _TimeEntryEditorDialogState extends State<_TimeEntryEditorDialog> {
                       onSubmitted: (_) => _save(),
                       decoration: const InputDecoration(
                         labelText: 'Description',
-                        hintText: 'What are you working on?',
+                        hintText: 'What did you work on?',
                       ),
                     ),
                     const SizedBox(height: 14),

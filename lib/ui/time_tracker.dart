@@ -7,6 +7,7 @@ import '../core/formatters.dart';
 import '../models.dart';
 import '../store.dart';
 import 'common.dart';
+import 'screens/time_entry_editor.dart';
 
 /// Native port of `Components/TimeTracker.vue`.
 class SolidTimeTracker extends StatefulWidget {
@@ -25,6 +26,7 @@ class _SolidTimeTrackerState extends State<SolidTimeTracker> {
   bool _billable = false;
   Set<String> _tagIds = <String>{};
   String? _syncedActiveId;
+  bool _simpleMode = false;
 
   @override
   void didChangeDependencies() {
@@ -86,6 +88,24 @@ class _SolidTimeTrackerState extends State<SolidTimeTracker> {
     );
     if (result != null && mounted) {
       setState(() => _tagIds = result);
+    }
+  }
+
+  Future<void> _openManualEntry() async {
+    final now = DateTime.now();
+    final end = DateTime(now.year, now.month, now.day, now.hour, now.minute);
+    await showTimeEntryEditor(
+      context,
+      widget.store,
+      initialStart: end.subtract(const Duration(hours: 1)),
+      initialEnd: end,
+    );
+  }
+
+  Future<void> _discardActiveTimer() async {
+    final active = widget.store.activeTimeEntry;
+    if (active != null) {
+      await widget.store.deleteTimeEntry(active);
     }
   }
 
@@ -182,9 +202,18 @@ class _SolidTimeTrackerState extends State<SolidTimeTracker> {
                 ? Row(
                     children: [
                       Expanded(child: entryInput),
-                      projectControl,
-                      if (tasks.isNotEmpty) taskControl,
-                      actionControls,
+                      if (!_simpleMode) ...[
+                        projectControl,
+                        if (tasks.isNotEmpty) taskControl,
+                        actionControls,
+                      ],
+                      _TrackerDuration(entry: active),
+                    ],
+                  )
+                : _simpleMode
+                ? Row(
+                    children: [
+                      Expanded(child: entryInput),
                       _TrackerDuration(entry: active),
                     ],
                   )
@@ -220,7 +249,9 @@ class _SolidTimeTrackerState extends State<SolidTimeTracker> {
               padding: EdgeInsets.zero,
               shadow: true,
               child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: wide ? 40 : 82),
+                constraints: BoxConstraints(
+                  minHeight: wide || _simpleMode ? 40 : 82,
+                ),
                 child: cardBody,
               ),
             );
@@ -233,6 +264,15 @@ class _SolidTimeTrackerState extends State<SolidTimeTracker> {
                 _LargeTrackerButton(
                   active: active != null,
                   onPressed: store.loading ? null : _toggleTimer,
+                ),
+                const SizedBox(width: 12),
+                _TrackerMoreOptionsMenu(
+                  hasActiveTimer: active != null,
+                  simpleMode: _simpleMode,
+                  onManualEntry: _openManualEntry,
+                  onToggleMode: () =>
+                      setState(() => _simpleMode = !_simpleMode),
+                  onDiscard: _discardActiveTimer,
                 ),
               ],
             );
@@ -509,6 +549,106 @@ class _LargeTrackerButton extends StatelessWidget {
             color: active ? Colors.white : p.textPrimary,
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _TrackerMoreOptionsMenu extends StatelessWidget {
+  const _TrackerMoreOptionsMenu({
+    required this.hasActiveTimer,
+    required this.simpleMode,
+    required this.onManualEntry,
+    required this.onToggleMode,
+    required this.onDiscard,
+  });
+
+  final bool hasActiveTimer;
+  final bool simpleMode;
+  final VoidCallback onManualEntry;
+  final VoidCallback onToggleMode;
+  final VoidCallback onDiscard;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = SolidPalette.of(context);
+    return PopupMenuButton<String>(
+      tooltip: 'Time entry actions',
+      offset: const Offset(0, 38),
+      constraints: const BoxConstraints(minWidth: 150),
+      onSelected: (value) {
+        switch (value) {
+          case 'manual':
+            onManualEntry();
+          case 'mode':
+            onToggleMode();
+          case 'discard':
+            onDiscard();
+        }
+      },
+      itemBuilder: (_) => [
+        _menuItem(
+          context,
+          value: 'manual',
+          icon: Icons.add_rounded,
+          label: 'Manual time entry',
+        ),
+        _menuItem(
+          context,
+          value: 'mode',
+          icon: Icons.access_time_filled,
+          label: simpleMode
+              ? 'Switch to project mode'
+              : 'Switch to simple mode',
+        ),
+        if (hasActiveTimer) ...[
+          const PopupMenuDivider(height: 8),
+          _menuItem(
+            context,
+            value: 'discard',
+            icon: Icons.close_rounded,
+            label: 'Discard',
+            destructive: true,
+          ),
+        ],
+      ],
+      child: SizedBox.square(
+        dimension: 32,
+        child: Icon(
+          Icons.more_vert_rounded,
+          size: 20,
+          color: p.textSecondary.withValues(alpha: 0.72),
+        ),
+      ),
+    );
+  }
+
+  PopupMenuItem<String> _menuItem(
+    BuildContext context, {
+    required String value,
+    required IconData icon,
+    required String label,
+    bool destructive = false,
+  }) {
+    final p = SolidPalette.of(context);
+    final color = destructive ? p.danger : p.textPrimary;
+    return PopupMenuItem<String>(
+      value: value,
+      height: 38,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: destructive ? p.danger : p.textTertiary),
+          const SizedBox(width: 12),
+          Text(
+            label,
+            style: TextStyle(
+              color: color,
+              fontSize: 13,
+              fontWeight: FontWeight.w400,
+            ),
+          ),
+        ],
       ),
     );
   }

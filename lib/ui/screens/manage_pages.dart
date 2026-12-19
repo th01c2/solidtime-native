@@ -295,6 +295,13 @@ class _ProjectsPageState extends State<ProjectsPage> {
           ..sort(
             (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
           );
+    final taskCounts = <String, int>{};
+    for (final task in widget.store.tasks) {
+      final projectId = task.projectId;
+      if (projectId == null) continue;
+      taskCounts.update(projectId, (count) => count + 1, ifAbsent: () => 1);
+    }
+
     return Column(
       children: [
         SolidPageTopBar(
@@ -476,14 +483,16 @@ class _ProjectsPageState extends State<ProjectsPage> {
                                     ),
                                   ),
                                 ),
-                                const SizedBox(width: 12),
-                                Text(
-                                  '${widget.store.tasks.where((task) => task.projectId == project.id).length} Tasks',
-                                  style: TextStyle(
-                                    color: p.textSecondary,
-                                    fontSize: 13,
+                                if ((taskCounts[project.id] ?? 0) > 0) ...[
+                                  const SizedBox(width: 12),
+                                  Text(
+                                    '${taskCounts[project.id]} Tasks',
+                                    style: TextStyle(
+                                      color: p.textSecondary,
+                                      fontSize: 13,
+                                    ),
                                   ),
-                                ),
+                                ],
                               ],
                             ),
                           ),

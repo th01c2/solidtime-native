@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/app_theme.dart';
 import 'store.dart';
+import 'ui/branding.dart';
 import 'ui/common.dart';
 import 'ui/login_page.dart';
 import 'ui/pages.dart';
@@ -19,7 +20,7 @@ class SolidtimeNativeApp extends StatelessWidget {
       _ => ThemeMode.system,
     };
     return MaterialApp(
-      title: 'Solidtime Native',
+      title: 'Solidtime',
       debugShowCheckedModeBanner: false,
       theme: buildSolidtimeTheme(Brightness.light),
       darkTheme: buildSolidtimeTheme(Brightness.dark),
@@ -51,20 +52,15 @@ class _BootScreen extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: p.accent,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Icon(
-                Icons.timelapse_rounded,
-                color: Color(0xFF062534),
+            const SolidtimeLogo(height: 48),
+            const SizedBox(height: 16),
+            SizedBox.square(
+              dimension: 18,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: p.textTertiary,
               ),
             ),
-            const SizedBox(height: 16),
-            const CircularProgressIndicator(strokeWidth: 2),
           ],
         ),
       ),
@@ -84,11 +80,23 @@ class _DestinationView extends StatelessWidget {
       AppDestination.time => TimePage(store: store),
       AppDestination.calendar => CalendarPage(store: store),
       AppDestination.timesheet => TimesheetPage(store: store),
-      AppDestination.reporting => ReportingPage(store: store),
+      AppDestination.reporting => ReportingPage(
+        store: store,
+        initialTab: ReportingTab.overview,
+      ),
+      AppDestination.reportingDetailed => ReportingPage(
+        store: store,
+        initialTab: ReportingTab.detailed,
+      ),
+      AppDestination.reportingShared => ReportingPage(
+        store: store,
+        initialTab: ReportingTab.shared,
+      ),
       AppDestination.projects => ProjectsPage(store: store),
       AppDestination.clients => ClientsPage(store: store),
-      AppDestination.tags => TagsPage(store: store),
       AppDestination.members => MembersPage(store: store),
+      AppDestination.tags => TagsPage(store: store),
+      AppDestination.importExport => ImportExportPage(store: store),
       AppDestination.settings => SettingsPage(store: store),
     };
     return KeyedSubtree(key: ValueKey(store.destination), child: page);

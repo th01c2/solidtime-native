@@ -53,18 +53,12 @@ static void my_application_activate(GApplication* application) {
   g_object_add_weak_pointer(G_OBJECT(window),
                             reinterpret_cast<gpointer*>(&self->window));
   gtk_window_set_default_size(window, 1440, 900);
-
-  // If you want to use a header bar, uncomment the following lines.
-  // Header bars are commonly used in GNOME based desktop environments and
-  // allow additional widgets to be added to the title bar.
-  // See https://docs.gtk.org/gtk3/class.HeaderBar.html
-  GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
-  gtk_widget_show(GTK_WIDGET(header_bar));
-  gtk_header_bar_set_show_close_button(header_bar, TRUE);
-  gtk_header_bar_set_title(header_bar, "Solidtime Native");
-  gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
-
-  gtk_window_set_title(window, "Solidtime Native");
+  // Solidtime is a web-style content app. Avoid GTK's server-side caption and
+  // header bar so Hyprland controls the window without an XP-looking chrome
+  // strip around the UI.
+  gtk_window_set_decorated(window, FALSE);
+  gtk_window_set_title(window, "Solidtime");
+  gtk_window_set_icon_name(window, APPLICATION_ID);
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
 
@@ -72,7 +66,7 @@ static void my_application_activate(GApplication* application) {
   GdkRGBA background_color;
   // Background defaults to black, override it here if necessary, e.g. #00000000
   // for transparent.
-  gdk_rgba_parse(&background_color, "#08090B");
+  gdk_rgba_parse(&background_color, "#0F0F0F");
   fl_view_set_background_color(view, &background_color);
   gtk_widget_show(GTK_WIDGET(view));
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));

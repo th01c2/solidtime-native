@@ -16,10 +16,13 @@ enum AppDestination {
   calendar,
   timesheet,
   reporting,
+  reportingDetailed,
+  reportingShared,
   projects,
   clients,
-  tags,
   members,
+  tags,
+  importExport,
   settings,
 }
 
@@ -48,8 +51,15 @@ class AppStore extends ChangeNotifier {
   List<ClientItem> _clients = const <ClientItem>[];
   List<ProjectItem> _projects = const <ProjectItem>[];
   List<TagItem> _tags = const <TagItem>[];
+  List<TaskItem> _tasks = const <TaskItem>[];
   List<OrganizationMember> _members = const <OrganizationMember>[];
+  List<OrganizationInvitation> _invitations = const <OrganizationInvitation>[];
   List<TimeEntryModel> _timeEntries = const <TimeEntryModel>[];
+  List<SavedReport> _reports = const <SavedReport>[];
+  bool _reportsLoading = false;
+  bool _reportsLoaded = false;
+  bool _invitationsLoading = false;
+  bool _invitationsLoaded = false;
   TimeEntryModel? _activeTimeEntry;
   AppDestination _destination = AppDestination.dashboard;
   bool _initialized = false;
@@ -84,8 +94,15 @@ class AppStore extends ChangeNotifier {
   List<ClientItem> get clients => _clients;
   List<ProjectItem> get projects => _projects;
   List<TagItem> get tags => _tags;
+  List<TaskItem> get tasks => _tasks;
   List<OrganizationMember> get members => _members;
+  List<OrganizationInvitation> get invitations => _invitations;
   List<TimeEntryModel> get timeEntries => _timeEntries;
+  List<SavedReport> get reports => _reports;
+  bool get reportsLoading => _reportsLoading;
+  bool get reportsLoaded => _reportsLoaded;
+  bool get invitationsLoading => _invitationsLoading;
+  bool get invitationsLoaded => _invitationsLoaded;
   TimeEntryModel? get activeTimeEntry => _activeTimeEntry;
   AppDestination get destination => _destination;
 
@@ -303,6 +320,13 @@ class AppStore extends ChangeNotifier {
         ),
       ),
       _authorized(
+        (token) => _api.tasks(
+          endpoint: _endpoint,
+          accessToken: token,
+          organizationId: organizationId,
+        ),
+      ),
+      _authorized(
         (token) => _api.members(
           endpoint: _endpoint,
           accessToken: token,
@@ -324,8 +348,9 @@ class AppStore extends ChangeNotifier {
     _clients = results[0] as List<ClientItem>;
     _projects = results[1] as List<ProjectItem>;
     _tags = results[2] as List<TagItem>;
-    _members = results[3] as List<OrganizationMember>;
-    _timeEntries = results[4] as List<TimeEntryModel>
+    _tasks = results[3] as List<TaskItem>;
+    _members = results[4] as List<OrganizationMember>;
+    _timeEntries = results[5] as List<TimeEntryModel>
       ..sort((a, b) => b.start.compareTo(a.start));
   }
 
@@ -359,6 +384,10 @@ class AppStore extends ChangeNotifier {
       return;
     }
     _currentMembership = selected;
+    _reports = const <SavedReport>[];
+    _reportsLoaded = false;
+    _invitations = const <OrganizationInvitation>[];
+    _invitationsLoaded = false;
     await _credentials.saveOrganizationId(organizationId);
     await _loadActiveTimeEntry();
     await _loadOrganizationData();
@@ -368,6 +397,7 @@ class AppStore extends ChangeNotifier {
   Future<void> startTimer({
     required String description,
     String? projectId,
+    String? taskId,
     bool billable = false,
     List<String> tagIds = const <String>[],
   }) async {
@@ -388,6 +418,7 @@ class AppStore extends ChangeNotifier {
           start: DateTime.now().toUtc(),
           description: description,
           projectId: projectId,
+          taskId: taskId,
           billable: billable || (project?.isBillable ?? false),
           tags: tagIds,
         ),
@@ -435,6 +466,7 @@ class AppStore extends ChangeNotifier {
     required DateTime end,
     required String description,
     String? projectId,
+    String? taskId,
     bool billable = false,
     List<String> tagIds = const <String>[],
   }) async {
@@ -456,6 +488,7 @@ class AppStore extends ChangeNotifier {
           end: end.toUtc(),
           description: description,
           projectId: projectId,
+          taskId: taskId,
           billable: billable || (project?.isBillable ?? false),
           tags: tagIds,
         ),
@@ -476,6 +509,7 @@ class AppStore extends ChangeNotifier {
     required DateTime end,
     required String description,
     String? projectId,
+    String? taskId,
     bool billable = false,
     List<String> tagIds = const <String>[],
   }) async {
@@ -497,6 +531,7 @@ class AppStore extends ChangeNotifier {
           end: end.toUtc(),
           description: description,
           projectId: projectId,
+          taskId: taskId,
           billable: billable || (project?.isBillable ?? false),
           tags: tagIds,
         ),
@@ -601,6 +636,161 @@ class AppStore extends ChangeNotifier {
     });
   }
 
+  Future<void> updateClient(
+    ClientItem original, {
+    String? name,
+    bool? isArchived,
+  }) async {
+    final membership = _currentMembership;
+    if (membership == null) return;
+    final nextName = (name ?? original.name).trim();
+    if (nextName.isEmpty) return;
+    await _mutateCatalog(() async {
+      final updated = await _authorized(
+        (token) => _api.updateClient(
+          endpoint: _endpoint,
+          accessToken: token,
+          organizationId: membership.organization.id,
+          clientId: original.id,
+          name: nextName,
+          isArchived: isArchived ?? original.isArchived,
+        ),
+      );
+      _clients = [
+        for (final client in _clients)
+          if (client.id == updated.id) updated else client,
+      ];
+      _setStatus(isArchived == true ? 'Client archived.' : 'Client updated.');
+    });
+  }
+
+  Future<void> deleteClient(ClientItem client) async {
+    final membership = _currentMembership;
+    if (membership == null) return;
+    await _mutateCatalog(() async {
+      await _authorized(
+        (token) => _api.deleteClient(
+          endpoint: _endpoint,
+          accessToken: token,
+          organizationId: membership.organization.id,
+          clientId: client.id,
+        ),
+      );
+      _clients = _clients
+          .where((item) => item.id != client.id)
+          .toList(growable: false);
+      _setStatus('Client deleted.');
+    });
+  }
+
+  Future<void> updateProject(
+    ProjectItem original, {
+    String? name,
+    String? color,
+    String? clientId,
+    bool clearClient = false,
+    bool? billable,
+    int? billableRate,
+    bool clearBillableRate = false,
+    bool? isArchived,
+    bool? isPublic,
+  }) async {
+    final membership = _currentMembership;
+    if (membership == null) return;
+    final nextName = (name ?? original.name).trim();
+    if (nextName.isEmpty) return;
+    final nextBillable = billable ?? original.isBillable;
+    final nextRate = clearBillableRate
+        ? null
+        : billableRate ?? original.billableRate;
+    await _mutateCatalog(() async {
+      final updated = await _authorized(
+        (token) => _api.updateProject(
+          endpoint: _endpoint,
+          accessToken: token,
+          organizationId: membership.organization.id,
+          projectId: original.id,
+          name: nextName,
+          color: color ?? original.color,
+          clientId: clearClient ? null : clientId ?? original.clientId,
+          billable: nextBillable,
+          billableRate: nextBillable ? nextRate : null,
+          isArchived: isArchived ?? original.isArchived,
+          isPublic: isPublic ?? original.isPublic,
+        ),
+      );
+      _projects = [
+        for (final project in _projects)
+          if (project.id == updated.id) updated else project,
+      ];
+      _setStatus(
+        isArchived == true
+            ? 'Project archived.'
+            : isArchived == false && original.isArchived
+            ? 'Project restored.'
+            : 'Project updated.',
+      );
+    });
+  }
+
+  Future<void> deleteProject(ProjectItem project) async {
+    final membership = _currentMembership;
+    if (membership == null) return;
+    await _mutateCatalog(() async {
+      await _authorized(
+        (token) => _api.deleteProject(
+          endpoint: _endpoint,
+          accessToken: token,
+          organizationId: membership.organization.id,
+          projectId: project.id,
+        ),
+      );
+      _projects = _projects
+          .where((item) => item.id != project.id)
+          .toList(growable: false);
+      _setStatus('Project deleted.');
+    });
+  }
+
+  Future<void> updateTag(TagItem original, String name) async {
+    final membership = _currentMembership;
+    final nextName = name.trim();
+    if (membership == null || nextName.isEmpty) return;
+    await _mutateCatalog(() async {
+      final updated = await _authorized(
+        (token) => _api.updateTag(
+          endpoint: _endpoint,
+          accessToken: token,
+          organizationId: membership.organization.id,
+          tagId: original.id,
+          name: nextName,
+        ),
+      );
+      _tags = [
+        for (final tag in _tags)
+          if (tag.id == updated.id) updated else tag,
+      ];
+      _setStatus('Tag updated.');
+    });
+  }
+
+  Future<void> deleteTag(TagItem tag) async {
+    final membership = _currentMembership;
+    if (membership == null) return;
+    await _mutateCatalog(() async {
+      await _authorized(
+        (token) => _api.deleteTag(
+          endpoint: _endpoint,
+          accessToken: token,
+          organizationId: membership.organization.id,
+          tagId: tag.id,
+        ),
+      );
+      _tags = _tags.where((item) => item.id != tag.id).toList(growable: false);
+      _setStatus('Tag deleted.');
+    });
+  }
+
   Future<void> _mutateCatalog(Future<void> Function() mutation) async {
     _loading = true;
     _clearMessages(silent: true);
@@ -625,8 +815,13 @@ class AppStore extends ChangeNotifier {
     _clients = const <ClientItem>[];
     _projects = const <ProjectItem>[];
     _tags = const <TagItem>[];
+    _tasks = const <TaskItem>[];
     _members = const <OrganizationMember>[];
+    _invitations = const <OrganizationInvitation>[];
+    _invitationsLoaded = false;
     _timeEntries = const <TimeEntryModel>[];
+    _reports = const <SavedReport>[];
+    _reportsLoaded = false;
     _activeTimeEntry = null;
     _destination = AppDestination.dashboard;
     if (showMessage) _setStatus('Signed out.');
@@ -699,13 +894,31 @@ class AppStore extends ChangeNotifier {
     required DateTime start,
     required DateTime end,
     String? clientId,
+    String? projectId,
+    String? memberId,
+    String? taskId,
+    String? tagId,
+    bool? billable,
+    String? roundingType,
+    int? roundingMinutes,
   }) async {
+    final selectedMember = memberId == null
+        ? null
+        : _members.where((item) => item.id == memberId).firstOrNull;
     final rows = _timeEntries.where((entry) {
       if (entry.isBreak) return false;
       final local = entry.start.toLocal();
       if (local.isBefore(start) || local.isAfter(end)) return false;
       final project = projectById(entry.projectId);
-      return clientId == null || project?.clientId == clientId;
+      if (clientId != null && project?.clientId != clientId) return false;
+      if (projectId != null && entry.projectId != projectId) return false;
+      if (selectedMember != null && entry.userId != selectedMember.userId) {
+        return false;
+      }
+      if (taskId != null && entry.taskId != taskId) return false;
+      if (tagId != null && !entry.tags.contains(tagId)) return false;
+      if (billable != null && entry.billable != billable) return false;
+      return true;
     }).toList()..sort((a, b) => b.start.compareTo(a.start));
 
     String escape(Object? value) {
@@ -726,11 +939,23 @@ class AppStore extends ChangeNotifier {
     for (final entry in rows) {
       final project = projectById(entry.projectId);
       final client = clientById(project?.clientId);
-      final seconds = entry.durationSeconds();
+      final rawSeconds = entry.durationSeconds();
+      final unit = (roundingMinutes ?? 0) * 60;
+      final seconds = roundingType == null || unit < 60
+          ? rawSeconds
+          : switch (roundingType) {
+              'up' => ((rawSeconds + unit - 1) ~/ unit) * unit,
+              'down' => (rawSeconds ~/ unit) * unit,
+              _ => ((rawSeconds + unit ~/ 2) ~/ unit) * unit,
+            };
+      final cost = (seconds * rateForEntry(entry) / 3600).round();
+      final task = entry.taskId == null
+          ? null
+          : _tasks.where((item) => item.id == entry.taskId).firstOrNull;
       buffer.writeln(
         [
           entry.description,
-          '',
+          task?.name ?? '',
           project?.name ?? '',
           client?.name ?? '',
           _user?.name ?? '',
@@ -742,7 +967,7 @@ class AppStore extends ChangeNotifier {
           'No',
           entry.tags.join(', '),
           (rateForEntry(entry) / 100).toStringAsFixed(2),
-          (costForEntry(entry) / 100).toStringAsFixed(2),
+          (cost / 100).toStringAsFixed(2),
         ].map(escape).join(','),
       );
     }
@@ -762,6 +987,304 @@ class AppStore extends ChangeNotifier {
     await file.saveTo(location.path);
     _setStatus('CSV export saved.');
     return location.path;
+  }
+
+  Future<void> exportAggregatedReport({
+    required String format,
+    required String group,
+    required String subGroup,
+    required DateTime start,
+    required DateTime end,
+    String? clientId,
+    String? projectId,
+    String? memberId,
+    String? taskId,
+    String? tagId,
+    bool? billable,
+    String? roundingType,
+    int? roundingMinutes,
+  }) async {
+    final membership = _currentMembership;
+    if (membership == null) return;
+    _clearMessages(silent: true);
+    notifyListeners();
+    try {
+      final daySpan = end.difference(start).inDays;
+      final historyGroup = daySpan <= 31
+          ? 'day'
+          : daySpan <= 200
+          ? 'week'
+          : 'month';
+      final url = await _authorized(
+        (token) => _api.exportAggregatedReport(
+          endpoint: _endpoint,
+          accessToken: token,
+          organizationId: membership.organization.id,
+          format: format,
+          group: group,
+          subGroup: subGroup,
+          historyGroup: historyGroup,
+          start: start,
+          end: end,
+          clientId: clientId,
+          projectId: projectId,
+          memberId: memberId,
+          taskId: taskId,
+          tagId: tagId,
+          billable: billable,
+          roundingType: roundingType,
+          roundingMinutes: roundingMinutes,
+        ),
+      );
+      final opened = await launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!opened) {
+        throw const ApiException('Could not open the download URL.');
+      }
+      _setStatus('${format.toUpperCase()} export opened.');
+    } catch (error) {
+      _setError('Export failed: $error');
+    }
+  }
+
+  Future<void> loadReports({bool force = false}) async {
+    final membership = _currentMembership;
+    if (membership == null || _reportsLoading || (!force && _reportsLoaded)) {
+      return;
+    }
+    _reportsLoading = true;
+    notifyListeners();
+    try {
+      _reports = await _authorized(
+        (token) => _api.reports(
+          endpoint: _endpoint,
+          accessToken: token,
+          organizationId: membership.organization.id,
+        ),
+      );
+      _reportsLoaded = true;
+    } catch (error) {
+      _setError('Could not load shared reports: $error');
+    } finally {
+      _reportsLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> loadInvitations({bool force = false}) async {
+    final membership = _currentMembership;
+    if (membership == null ||
+        _invitationsLoading ||
+        (!force && _invitationsLoaded)) {
+      return;
+    }
+    _invitationsLoading = true;
+    notifyListeners();
+    try {
+      _invitations = await _authorized(
+        (token) => _api.invitations(
+          endpoint: _endpoint,
+          accessToken: token,
+          organizationId: membership.organization.id,
+        ),
+      );
+      _invitationsLoaded = true;
+    } catch (error) {
+      _setError('Could not load invitations: $error');
+    } finally {
+      _invitationsLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> inviteMember({
+    required String email,
+    required String role,
+  }) async {
+    final membership = _currentMembership;
+    final cleanEmail = email.trim();
+    if (membership == null || cleanEmail.isEmpty) return false;
+    _invitationsLoading = true;
+    notifyListeners();
+    try {
+      await _authorized(
+        (token) => _api.inviteMember(
+          endpoint: _endpoint,
+          accessToken: token,
+          organizationId: membership.organization.id,
+          email: cleanEmail,
+          role: role,
+        ),
+      );
+      _invitations = [
+        ..._invitations,
+        OrganizationInvitation(
+          id: 'pending-${DateTime.now().microsecondsSinceEpoch}',
+          email: cleanEmail,
+          role: role,
+        ),
+      ];
+      _setStatus('Invitation sent.');
+      _invitationsLoaded = false;
+      _invitationsLoading = false;
+      await loadInvitations(force: true);
+      return true;
+    } catch (error) {
+      _setError('Could not invite member: $error');
+      return false;
+    } finally {
+      _invitationsLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> deleteInvitation(OrganizationInvitation invitation) async {
+    final membership = _currentMembership;
+    if (membership == null) return;
+    _invitationsLoading = true;
+    notifyListeners();
+    try {
+      await _authorized(
+        (token) => _api.deleteInvitation(
+          endpoint: _endpoint,
+          accessToken: token,
+          organizationId: membership.organization.id,
+          invitationId: invitation.id,
+        ),
+      );
+      _invitations = _invitations
+          .where((item) => item.id != invitation.id)
+          .toList(growable: false);
+      _setStatus('Invitation removed.');
+    } catch (error) {
+      _setError('Could not remove invitation: $error');
+    } finally {
+      _invitationsLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<SavedReport?> createReport({
+    required String name,
+    required String description,
+    required bool isPublic,
+    required DateTime start,
+    required DateTime end,
+    required String group,
+    required String subGroup,
+    String? clientId,
+    String? projectId,
+    String? memberId,
+    String? taskId,
+    String? tagId,
+    bool? billable,
+    String? roundingType,
+    int? roundingMinutes,
+  }) async {
+    final membership = _currentMembership;
+    if (membership == null || name.trim().isEmpty) return null;
+    _reportsLoading = true;
+    notifyListeners();
+    try {
+      final daySpan = end.difference(start).inDays;
+      final historyGroup = daySpan <= 31
+          ? 'day'
+          : daySpan <= 200
+          ? 'week'
+          : 'month';
+      final report = await _authorized(
+        (token) => _api.createReport(
+          endpoint: _endpoint,
+          accessToken: token,
+          organizationId: membership.organization.id,
+          name: name.trim(),
+          description: description.trim(),
+          isPublic: isPublic,
+          start: start.toUtc(),
+          end: end.toUtc(),
+          group: group,
+          subGroup: subGroup,
+          historyGroup: historyGroup,
+          clientId: clientId,
+          projectId: projectId,
+          memberId: memberId,
+          taskId: taskId,
+          tagId: tagId,
+          billable: billable,
+          roundingType: roundingType,
+          roundingMinutes: roundingMinutes,
+        ),
+      );
+      _reports = [report, ..._reports.where((item) => item.id != report.id)];
+      _reportsLoaded = true;
+      _setStatus(isPublic ? 'Public report created.' : 'Report saved.');
+      return report;
+    } catch (error) {
+      _setError('Could not save the report: $error');
+      return null;
+    } finally {
+      _reportsLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> setReportPublic(
+    SavedReport report, {
+    required bool isPublic,
+  }) async {
+    final membership = _currentMembership;
+    if (membership == null) return;
+    _reportsLoading = true;
+    notifyListeners();
+    try {
+      final updated = await _authorized(
+        (token) => _api.updateReport(
+          endpoint: _endpoint,
+          accessToken: token,
+          organizationId: membership.organization.id,
+          reportId: report.id,
+          isPublic: isPublic,
+        ),
+      );
+      _reports = [
+        for (final item in _reports)
+          if (item.id == updated.id) updated else item,
+      ];
+      _setStatus(isPublic ? 'Report is now public.' : 'Report is now private.');
+    } catch (error) {
+      _setError('Could not update the report: $error');
+    } finally {
+      _reportsLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> deleteReport(SavedReport report) async {
+    final membership = _currentMembership;
+    if (membership == null) return;
+    _reportsLoading = true;
+    notifyListeners();
+    try {
+      await _authorized(
+        (token) => _api.deleteReport(
+          endpoint: _endpoint,
+          accessToken: token,
+          organizationId: membership.organization.id,
+          reportId: report.id,
+        ),
+      );
+      _reports = _reports
+          .where((item) => item.id != report.id)
+          .toList(growable: false);
+      _setStatus('Report deleted.');
+    } catch (error) {
+      _setError('Could not delete the report: $error');
+    } finally {
+      _reportsLoading = false;
+      notifyListeners();
+    }
   }
 
   Future<T> _authorized<T>(

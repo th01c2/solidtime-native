@@ -1,5 +1,5 @@
 [Desktop Entry]
-Name=Solidtime Native
+Name=Solidtime
 Comment=Unofficial native Solidtime client
 Exec=solidtime-native %u
 Icon=solidtime-native

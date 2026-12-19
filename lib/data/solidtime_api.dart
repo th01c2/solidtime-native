@@ -267,6 +267,55 @@ class SolidtimeApi {
         .toList(growable: false);
   }
 
+  Future<List<OrganizationInvitation>> invitations({
+    required String endpoint,
+    required String accessToken,
+    required String organizationId,
+  }) async {
+    final payload = await _requestList(
+      endpoint: endpoint,
+      accessToken: accessToken,
+      path: '/api/v1/organizations/$organizationId/invitations',
+    );
+    return payload
+        .map(
+          (item) => OrganizationInvitation.fromJson(
+            (item as Map).cast<String, dynamic>(),
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  Future<void> inviteMember({
+    required String endpoint,
+    required String accessToken,
+    required String organizationId,
+    required String email,
+    required String role,
+  }) async {
+    await _request(
+      endpoint: endpoint,
+      accessToken: accessToken,
+      method: 'POST',
+      path: '/api/v1/organizations/$organizationId/invitations',
+      body: {'email': email, 'role': role},
+    );
+  }
+
+  Future<void> deleteInvitation({
+    required String endpoint,
+    required String accessToken,
+    required String organizationId,
+    required String invitationId,
+  }) async {
+    await _request(
+      endpoint: endpoint,
+      accessToken: accessToken,
+      method: 'DELETE',
+      path: '/api/v1/organizations/$organizationId/invitations/$invitationId',
+    );
+  }
+
   Future<List<TimeEntryModel>> timeEntries({
     required String endpoint,
     required String accessToken,
@@ -318,6 +367,7 @@ class SolidtimeApi {
     required DateTime start,
     String description = '',
     String? projectId,
+    String? taskId,
     bool billable = false,
     List<String> tags = const <String>[],
   }) async {
@@ -331,6 +381,7 @@ class SolidtimeApi {
         'start': _isoUtc(start),
         'description': description,
         'project_id': projectId,
+        'task_id': taskId,
         'billable': billable,
         'tags': tags,
         'type': 'work',
@@ -350,6 +401,7 @@ class SolidtimeApi {
     required DateTime end,
     String description = '',
     String? projectId,
+    String? taskId,
     bool billable = false,
     List<String> tags = const <String>[],
   }) async {
@@ -364,6 +416,7 @@ class SolidtimeApi {
         'end': _isoUtc(end),
         'description': description,
         'project_id': projectId,
+        'task_id': taskId,
         'billable': billable,
         'tags': tags,
         'type': 'work',
@@ -402,6 +455,7 @@ class SolidtimeApi {
     required DateTime end,
     String description = '',
     String? projectId,
+    String? taskId,
     bool billable = false,
     List<String> tags = const <String>[],
   }) async {
@@ -415,6 +469,7 @@ class SolidtimeApi {
         'end': _isoUtc(end),
         'description': description,
         'project_id': projectId,
+        'task_id': taskId,
         'billable': billable,
         'tags': tags,
       },
@@ -454,6 +509,38 @@ class SolidtimeApi {
     return ClientItem.fromJson((json['data'] as Map).cast<String, dynamic>());
   }
 
+  Future<ClientItem> updateClient({
+    required String endpoint,
+    required String accessToken,
+    required String organizationId,
+    required String clientId,
+    required String name,
+    required bool isArchived,
+  }) async {
+    final json = await _requestJson(
+      endpoint: endpoint,
+      accessToken: accessToken,
+      method: 'PUT',
+      path: '/api/v1/organizations/$organizationId/clients/$clientId',
+      body: {'name': name, 'is_archived': isArchived},
+    );
+    return ClientItem.fromJson((json['data'] as Map).cast<String, dynamic>());
+  }
+
+  Future<void> deleteClient({
+    required String endpoint,
+    required String accessToken,
+    required String organizationId,
+    required String clientId,
+  }) async {
+    await _request(
+      endpoint: endpoint,
+      accessToken: accessToken,
+      method: 'DELETE',
+      path: '/api/v1/organizations/$organizationId/clients/$clientId',
+    );
+  }
+
   Future<ProjectItem> createProject({
     required String endpoint,
     required String accessToken,
@@ -481,6 +568,51 @@ class SolidtimeApi {
     return ProjectItem.fromJson((json['data'] as Map).cast<String, dynamic>());
   }
 
+  Future<ProjectItem> updateProject({
+    required String endpoint,
+    required String accessToken,
+    required String organizationId,
+    required String projectId,
+    required String name,
+    required String color,
+    required String? clientId,
+    required bool billable,
+    required int? billableRate,
+    required bool isArchived,
+    required bool isPublic,
+  }) async {
+    final json = await _requestJson(
+      endpoint: endpoint,
+      accessToken: accessToken,
+      method: 'PUT',
+      path: '/api/v1/organizations/$organizationId/projects/$projectId',
+      body: {
+        'name': name,
+        'color': color,
+        'client_id': clientId,
+        'is_billable': billable,
+        'billable_rate': billable ? billableRate : null,
+        'is_archived': isArchived,
+        'is_public': isPublic,
+      },
+    );
+    return ProjectItem.fromJson((json['data'] as Map).cast<String, dynamic>());
+  }
+
+  Future<void> deleteProject({
+    required String endpoint,
+    required String accessToken,
+    required String organizationId,
+    required String projectId,
+  }) async {
+    await _request(
+      endpoint: endpoint,
+      accessToken: accessToken,
+      method: 'DELETE',
+      path: '/api/v1/organizations/$organizationId/projects/$projectId',
+    );
+  }
+
   Future<TagItem> createTag({
     required String endpoint,
     required String accessToken,
@@ -495,6 +627,207 @@ class SolidtimeApi {
       body: {'name': name},
     );
     return TagItem.fromJson((json['data'] as Map).cast<String, dynamic>());
+  }
+
+  Future<List<TaskItem>> tasks({
+    required String endpoint,
+    required String accessToken,
+    required String organizationId,
+  }) async {
+    final rows = await _requestList(
+      endpoint: endpoint,
+      accessToken: accessToken,
+      path: '/api/v1/organizations/$organizationId/tasks',
+    );
+    return rows
+        .map((row) => TaskItem.fromJson((row as Map).cast<String, dynamic>()))
+        .toList(growable: false);
+  }
+
+  Future<TagItem> updateTag({
+    required String endpoint,
+    required String accessToken,
+    required String organizationId,
+    required String tagId,
+    required String name,
+  }) async {
+    final json = await _requestJson(
+      endpoint: endpoint,
+      accessToken: accessToken,
+      method: 'PUT',
+      path: '/api/v1/organizations/$organizationId/tags/$tagId',
+      body: {'name': name},
+    );
+    return TagItem.fromJson((json['data'] as Map).cast<String, dynamic>());
+  }
+
+  Future<void> deleteTag({
+    required String endpoint,
+    required String accessToken,
+    required String organizationId,
+    required String tagId,
+  }) async {
+    await _request(
+      endpoint: endpoint,
+      accessToken: accessToken,
+      method: 'DELETE',
+      path: '/api/v1/organizations/$organizationId/tags/$tagId',
+    );
+  }
+
+  Future<List<SavedReport>> reports({
+    required String endpoint,
+    required String accessToken,
+    required String organizationId,
+  }) async {
+    final rows = await _requestList(
+      endpoint: endpoint,
+      accessToken: accessToken,
+      path: '/api/v1/organizations/$organizationId/reports',
+    );
+    return rows
+        .map(
+          (row) => SavedReport.fromJson((row as Map).cast<String, dynamic>()),
+        )
+        .toList(growable: false);
+  }
+
+  Future<SavedReport> createReport({
+    required String endpoint,
+    required String accessToken,
+    required String organizationId,
+    required String name,
+    required String description,
+    required bool isPublic,
+    required DateTime start,
+    required DateTime end,
+    required String group,
+    required String subGroup,
+    String historyGroup = 'day',
+    String? clientId,
+    String? projectId,
+    String? memberId,
+    String? taskId,
+    String? tagId,
+    bool? billable,
+    String? roundingType,
+    int? roundingMinutes,
+  }) async {
+    final json = await _requestJson(
+      endpoint: endpoint,
+      accessToken: accessToken,
+      method: 'POST',
+      path: '/api/v1/organizations/$organizationId/reports',
+      body: {
+        'name': name,
+        'description': description.isEmpty ? null : description,
+        'is_public': isPublic,
+        'properties': {
+          'group': group,
+          'sub_group': subGroup,
+          'history_group': historyGroup,
+          'start': _isoUtc(start),
+          'end': _isoUtc(end),
+          'billable': billable,
+          'member_ids': memberId == null ? null : [memberId],
+          'client_ids': clientId == null ? null : [clientId],
+          'project_ids': projectId == null ? null : [projectId],
+          'task_ids': taskId == null ? null : [taskId],
+          'tag_ids': tagId == null ? null : [tagId],
+          'time_entry_type': 'work',
+          'rounding_type': roundingType,
+          'rounding_minutes': roundingMinutes,
+        },
+      },
+    );
+    return SavedReport.fromJson((json['data'] as Map).cast<String, dynamic>());
+  }
+
+  Future<SavedReport> updateReport({
+    required String endpoint,
+    required String accessToken,
+    required String organizationId,
+    required String reportId,
+    String? name,
+    String? description,
+    bool? isPublic,
+  }) async {
+    final json = await _requestJson(
+      endpoint: endpoint,
+      accessToken: accessToken,
+      method: 'PUT',
+      path: '/api/v1/organizations/$organizationId/reports/$reportId',
+      body: {
+        'name': ?name,
+        'description': ?description,
+        'is_public': ?isPublic,
+      },
+    );
+    return SavedReport.fromJson((json['data'] as Map).cast<String, dynamic>());
+  }
+
+  Future<void> deleteReport({
+    required String endpoint,
+    required String accessToken,
+    required String organizationId,
+    required String reportId,
+  }) async {
+    await _request(
+      endpoint: endpoint,
+      accessToken: accessToken,
+      method: 'DELETE',
+      path: '/api/v1/organizations/$organizationId/reports/$reportId',
+    );
+  }
+
+  Future<String> exportAggregatedReport({
+    required String endpoint,
+    required String accessToken,
+    required String organizationId,
+    required String format,
+    required String group,
+    required String subGroup,
+    required String historyGroup,
+    required DateTime start,
+    required DateTime end,
+    String? clientId,
+    String? projectId,
+    String? memberId,
+    String? taskId,
+    String? tagId,
+    bool? billable,
+    String? roundingType,
+    int? roundingMinutes,
+  }) async {
+    final json = await _requestJson(
+      endpoint: endpoint,
+      accessToken: accessToken,
+      method: 'GET',
+      path:
+          '/api/v1/organizations/$organizationId/time-entries/aggregate/export',
+      query: {
+        'format': format,
+        'group': group,
+        'sub_group': subGroup,
+        'history_group': historyGroup,
+        'start': _isoUtc(start),
+        'end': _isoUtc(end),
+        'type': 'work',
+        'member_ids[0]': ?memberId,
+        'client_ids[0]': ?clientId,
+        'project_ids[0]': ?projectId,
+        'task_ids[0]': ?taskId,
+        'tag_ids[0]': ?tagId,
+        if (billable != null) 'billable': billable ? 'true' : 'false',
+        'rounding_type': ?roundingType,
+        if (roundingMinutes != null) 'rounding_minutes': '$roundingMinutes',
+      },
+    );
+    final url = json['download_url'];
+    if (url is! String || url.isEmpty) {
+      throw const ApiException('The server did not return a download URL.');
+    }
+    return url;
   }
 
   Future<bool> testConnection({

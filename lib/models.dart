@@ -32,6 +32,7 @@ class Organization {
     required this.currency,
     this.billableRate,
     this.currencySymbol = '€',
+    this.dateFormat = 'hyphen-separated-yyyy-mm-dd',
     this.breaksEnabled = false,
     this.preventOverlappingTimeEntries = false,
     this.canUseBillableRates = true,
@@ -42,6 +43,7 @@ class Organization {
   final String currency;
   final int? billableRate;
   final String currencySymbol;
+  final String dateFormat;
   final bool breaksEnabled;
   final bool preventOverlappingTimeEntries;
   final bool canUseBillableRates;
@@ -52,6 +54,7 @@ class Organization {
     currency: json['currency'] as String? ?? 'EUR',
     billableRate: _intOrNull(json['billable_rate']),
     currencySymbol: json['currency_symbol'] as String? ?? '€',
+    dateFormat: json['date_format'] as String? ?? 'hyphen-separated-yyyy-mm-dd',
     breaksEnabled: json['breaks_enabled'] as bool? ?? false,
     preventOverlappingTimeEntries:
         json['prevent_overlapping_time_entries'] as bool? ?? false,
@@ -63,6 +66,7 @@ class Organization {
     String? currency,
     int? billableRate,
     String? currencySymbol,
+    String? dateFormat,
     bool? breaksEnabled,
     bool? preventOverlappingTimeEntries,
     bool? canUseBillableRates,
@@ -73,6 +77,7 @@ class Organization {
       currency: currency ?? this.currency,
       billableRate: billableRate ?? this.billableRate,
       currencySymbol: currencySymbol ?? this.currencySymbol,
+      dateFormat: dateFormat ?? this.dateFormat,
       breaksEnabled: breaksEnabled ?? this.breaksEnabled,
       preventOverlappingTimeEntries:
           preventOverlappingTimeEntries ?? this.preventOverlappingTimeEntries,
@@ -123,6 +128,12 @@ class ClientItem {
     name: json['name'] as String? ?? '',
     isArchived: json['is_archived'] as bool? ?? false,
   );
+
+  ClientItem copyWith({String? name, bool? isArchived}) => ClientItem(
+    id: id,
+    name: name ?? this.name,
+    isArchived: isArchived ?? this.isArchived,
+  );
 }
 
 class ProjectItem {
@@ -134,6 +145,7 @@ class ProjectItem {
     this.billableRate,
     this.isBillable = false,
     this.isArchived = false,
+    this.isPublic = false,
     this.spentTime = 0,
   });
 
@@ -144,6 +156,7 @@ class ProjectItem {
   final int? billableRate;
   final bool isBillable;
   final bool isArchived;
+  final bool isPublic;
   final int spentTime;
 
   factory ProjectItem.fromJson(Map<String, dynamic> json) => ProjectItem(
@@ -154,7 +167,31 @@ class ProjectItem {
     billableRate: _intOrNull(json['billable_rate']),
     isBillable: json['is_billable'] as bool? ?? false,
     isArchived: json['is_archived'] as bool? ?? false,
+    isPublic: json['is_public'] as bool? ?? false,
     spentTime: _intOrZero(json['spent_time']),
+  );
+
+  ProjectItem copyWith({
+    String? name,
+    String? color,
+    String? clientId,
+    bool clearClient = false,
+    int? billableRate,
+    bool clearBillableRate = false,
+    bool? isBillable,
+    bool? isArchived,
+    bool? isPublic,
+    int? spentTime,
+  }) => ProjectItem(
+    id: id,
+    name: name ?? this.name,
+    color: color ?? this.color,
+    clientId: clearClient ? null : clientId ?? this.clientId,
+    billableRate: clearBillableRate ? null : billableRate ?? this.billableRate,
+    isBillable: isBillable ?? this.isBillable,
+    isArchived: isArchived ?? this.isArchived,
+    isPublic: isPublic ?? this.isPublic,
+    spentTime: spentTime ?? this.spentTime,
   );
 }
 
@@ -166,6 +203,29 @@ class TagItem {
 
   factory TagItem.fromJson(Map<String, dynamic> json) =>
       TagItem(id: json['id'] as String, name: json['name'] as String? ?? '');
+
+  TagItem copyWith({String? name}) => TagItem(id: id, name: name ?? this.name);
+}
+
+class TaskItem {
+  const TaskItem({
+    required this.id,
+    required this.name,
+    this.projectId,
+    this.isDone = false,
+  });
+
+  final String id;
+  final String name;
+  final String? projectId;
+  final bool isDone;
+
+  factory TaskItem.fromJson(Map<String, dynamic> json) => TaskItem(
+    id: json['id'] as String,
+    name: json['name'] as String? ?? '',
+    projectId: json['project_id'] as String?,
+    isDone: json['is_done'] as bool? ?? false,
+  );
 }
 
 class OrganizationMember {
@@ -195,6 +255,25 @@ class OrganizationMember {
             json['email'] as String? ??
             ((json['user'] as Map?)?['email'] as String?) ??
             '',
+        role: json['role'] as String? ?? '',
+      );
+}
+
+class OrganizationInvitation {
+  const OrganizationInvitation({
+    required this.id,
+    required this.email,
+    required this.role,
+  });
+
+  final String id;
+  final String email;
+  final String role;
+
+  factory OrganizationInvitation.fromJson(Map<String, dynamic> json) =>
+      OrganizationInvitation(
+        id: json['id'] as String,
+        email: json['email'] as String? ?? '',
         role: json['role'] as String? ?? '',
       );
 }
@@ -310,6 +389,40 @@ class ReportSummary {
   final int costCents;
   final List<ReportGroup> byClient;
   final List<ReportGroup> byDay;
+}
+
+class SavedReport {
+  const SavedReport({
+    required this.id,
+    required this.name,
+    this.description = '',
+    this.isPublic = false,
+    this.shareableLink,
+    this.publicUntil,
+    this.createdAt,
+  });
+
+  final String id;
+  final String name;
+  final String description;
+  final bool isPublic;
+  final String? shareableLink;
+  final DateTime? publicUntil;
+  final DateTime? createdAt;
+
+  factory SavedReport.fromJson(Map<String, dynamic> json) => SavedReport(
+    id: json['id'] as String,
+    name: json['name'] as String? ?? '',
+    description: json['description'] as String? ?? '',
+    isPublic: json['is_public'] as bool? ?? false,
+    shareableLink: json['shareable_link'] as String?,
+    publicUntil: json['public_until'] == null
+        ? null
+        : DateTime.tryParse(json['public_until'] as String),
+    createdAt: json['created_at'] == null
+        ? null
+        : DateTime.tryParse(json['created_at'] as String),
+  );
 }
 
 int? _intOrNull(Object? value) {

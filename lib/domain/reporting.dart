@@ -10,6 +10,7 @@ class ReportCalculator {
     required DateTime start,
     required DateTime end,
     String? clientId,
+    int Function(TimeEntryModel entry)? durationForEntry,
   }) {
     final projectsById = {for (final project in projects) project.id: project};
     final clientsById = {for (final client in clients) client.id: client};
@@ -29,7 +30,7 @@ class ReportCalculator {
       final resolvedClientId = project?.clientId;
       if (clientId != null && resolvedClientId != clientId) continue;
 
-      final seconds = entry.durationSeconds();
+      final seconds = durationForEntry?.call(entry) ?? entry.durationSeconds();
       totalSeconds += seconds;
       if (entry.billable) billableSeconds += seconds;
 

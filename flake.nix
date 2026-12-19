@@ -46,6 +46,19 @@
             "--dart-define=SOLIDTIME_REDIRECT_URI=${redirectUri}"
           ];
 
+          # nixpkgs' default build phase expands `$flutterBuildFlags` as a
+          # scalar, which drops every element after "--release". Expand the
+          # structured-attrs array explicitly so all --dart-define flags reach
+          # the Flutter compiler.
+          buildPhase = ''
+            runHook preBuild
+
+            mkdir -p build/flutter_assets/fonts
+            flutter build linux -v --split-debug-info="$debug" "''${flutterBuildFlags[@]}"
+
+            runHook postBuild
+          '';
+
           postInstall = ''
             install -Dm644 linux/io.github.th01c2.solidtime_native.desktop \
               "$out/share/applications/io.github.th01c2.solidtime_native.desktop"

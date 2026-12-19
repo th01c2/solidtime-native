@@ -13,7 +13,7 @@ class LoginPage extends StatefulWidget {
 class _LoginPageState extends State<LoginPage> {
   late final TextEditingController _endpointController;
   late final TextEditingController _clientIdController;
-  bool _showAdvanced = false;
+  bool _showAdvanced = true;
   bool? _connectionResult;
   bool _testing = false;
 
@@ -245,65 +245,64 @@ class _LoginPageState extends State<LoginPage> {
                             ],
                           ),
                         ),
-                        AnimatedCrossFade(
-                          firstChild: const SizedBox.shrink(),
-                          secondChild: Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: Column(
-                              children: [
-                                TextField(
-                                  controller: _endpointController,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Server endpoint',
-                                    hintText: 'https://app.solidtime.io',
-                                    prefixIcon: Icon(Icons.link_rounded),
-                                  ),
-                                ),
-                                const SizedBox(height: 11),
-                                TextField(
-                                  controller: _clientIdController,
-                                  decoration: const InputDecoration(
-                                    labelText: 'OAuth client ID',
-                                    prefixIcon: Icon(Icons.key_rounded),
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
-                                Row(
-                                  children: [
-                                    SecondaryActionButton(
-                                      label: _testing
-                                          ? 'Testing…'
-                                          : 'Test connection',
-                                      icon: Icons.wifi_tethering_rounded,
-                                      onPressed: _testing
-                                          ? null
-                                          : _testConnection,
-                                    ),
-                                    const SizedBox(width: 9),
-                                    if (_connectionResult != null)
-                                      Expanded(
-                                        child: Text(
-                                          _connectionResult!
-                                              ? 'Server reachable'
-                                              : 'Could not reach server',
-                                          style: TextStyle(
-                                            color: _connectionResult!
-                                                ? p.success
-                                                : p.danger,
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                          ),
+                        AnimatedSize(
+                          duration: const Duration(milliseconds: 180),
+                          alignment: Alignment.topCenter,
+                          child: _showAdvanced
+                              ? Padding(
+                                  padding: const EdgeInsets.only(top: 8),
+                                  child: Column(
+                                    children: [
+                                      TextField(
+                                        controller: _endpointController,
+                                        decoration: const InputDecoration(
+                                          labelText: 'Server endpoint',
+                                          hintText: 'https://app.solidtime.io',
+                                          prefixIcon: Icon(Icons.link_rounded),
                                         ),
                                       ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                          crossFadeState: _showAdvanced
-                              ? CrossFadeState.showSecond
-                              : CrossFadeState.showFirst,
-                          duration: const Duration(milliseconds: 180),
+                                      const SizedBox(height: 11),
+                                      TextField(
+                                        controller: _clientIdController,
+                                        decoration: const InputDecoration(
+                                          labelText: 'OAuth client ID',
+                                          prefixIcon: Icon(Icons.key_rounded),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 10),
+                                      Row(
+                                        children: [
+                                          SecondaryActionButton(
+                                            label: _testing
+                                                ? 'Testing…'
+                                                : 'Test connection',
+                                            icon: Icons.wifi_tethering_rounded,
+                                            onPressed: _testing
+                                                ? null
+                                                : _testConnection,
+                                          ),
+                                          const SizedBox(width: 9),
+                                          if (_connectionResult != null)
+                                            Expanded(
+                                              child: Text(
+                                                _connectionResult!
+                                                    ? 'Server reachable'
+                                                    : 'Could not reach server',
+                                                style: TextStyle(
+                                                  color: _connectionResult!
+                                                      ? p.success
+                                                      : p.danger,
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              : const SizedBox.shrink(),
                         ),
                         const SizedBox(height: 18),
                         Divider(color: p.border),
